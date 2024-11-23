@@ -15,7 +15,7 @@ def main():
         print(f"Original Array (first 10 elements): {random_array[:10]} ...")
 
         # Sort using the sequential implementation
-        sorted_array = sorter.sort(random_array, mode="sequential")
+        sorted_array, runtime = sorter.sort(random_array, mode="sequential")
         print(f"Sorted Array (first 10 elements): {sorted_array[:10]} ...")
 
         # Verify correctness
@@ -23,6 +23,7 @@ def main():
             print(f"Test Passed for size {size}.")
         else:
             print(f"Test Failed for size {size}.")
+        print(f"Runtime: {runtime}")
 
 if __name__ == "__main__":
     main()

@@ -1,6 +1,7 @@
 import numpy as np
 from pycuda import driver, compiler, gpuarray, tools
 import pycuda.autoinit
+import timing
 
 class MergeSort:
     def __init__(self):
@@ -9,6 +10,7 @@ class MergeSort:
         """
         self.version = "base"
 
+    @timing.time_it
     def sequential_sort(self, arr):
         """
         Perform an iterative (bottom-up) merge sort on the input array.
@@ -69,6 +71,7 @@ class MergeSort:
         for i in range(left, end):
             arr[i] = temp[i]
 
+    @timing.time_it
     def naive_parallel_sort(self, arr):
         """
         A naive parallel implementation using PyCUDA.
@@ -76,6 +79,7 @@ class MergeSort:
         # Example: Divide the array into chunks and sort them in parallel
         raise NotImplementedError("Naive parallel sort not implemented yet.")
 
+    @timing.time_it
     def optimized_parallel_sort(self, arr, optimization_level=1):
         """
         An optimized parallel implementation of merge sort with various levels of optimization.
