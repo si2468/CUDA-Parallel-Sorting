@@ -9,6 +9,22 @@ class MergeSort:
         Initialize resources or configurations for sequential and parallel merge sort.
         """
         self.version = "base"
+        self.mod = self.load_module()
+
+    def load_module(self):
+        kernel = """
+            __global__ void naive_odd_even_sort(int32_t* arr, int n, int parity) {
+                int idx = blockIdx.x * blockDim.x + threadIdx.x;
+                if ((idx < n - 1) && (idx % 2 == parity % 2)) {
+                    if (arr[idx] > arr[idx + 1]) {
+                        int tmp = arr[idx];
+                        arr[idx] = arr[idx + 1];
+                        arr[idx + 1] = tmp;
+                    }
+                }
+            }
+        """
+        return compiler.SourceModule(kernel)
 
     @timing.time_it
     def sequential_sort(self, arr):
