@@ -2,6 +2,9 @@ import numpy as np
 from pycuda import driver, compiler, gpuarray, tools
 import pycuda.autoinit
 import timing
+from math import ceil
+
+MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_THREADS_PER_BLOCK)
 
 class MergeSort:
     def __init__(self):
@@ -15,7 +18,7 @@ class MergeSort:
         kernel = """
             __global__ void naive_odd_even_sort(int32_t* arr, int n, int parity) {
                 int idx = blockIdx.x * blockDim.x + threadIdx.x;
-                if ((idx < n - 1) && (idx % 2 == parity % 2)) {
+                if (idx < n - 1 && idx % 2 == parity % 2) {
                     if (arr[idx] > arr[idx + 1]) {
                         int tmp = arr[idx];
                         arr[idx] = arr[idx + 1];
@@ -92,8 +95,18 @@ class MergeSort:
         """
         A naive parallel implementation using PyCUDA.
         """
-        # Example: Divide the array into chunks and sort them in parallel
-        raise NotImplementedError("Naive parallel sort not implemented yet.")
+        n = len(arr)
+        bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+
+        odd_even_sort = self.mod.get_function("naive_odd_even_sort")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+
+        for i in range(n):
+            odd_even_sort(arr_d, np.int32(n), np.int32(i % 2), block=bdim, grid=gdim)
+
+        return arr_d.get()
 
     @timing.time_it
     def optimized_parallel_sort(self, arr, optimization_level=1):
