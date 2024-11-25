@@ -26,6 +26,130 @@ class MergeSort:
                     }
                 }
             }
+            __global__ void chunked_odd_even_sort(int32_t* a, int n) {
+                int tid = threadIdx.x; // Thread index within block
+                int blockStart = blockIdx.x * blockDim.x; // Start index of the chunk for this block
+                int blockSize = blockDim.x; // Number of elements in the chunk
+            
+                // Shared memory to store the "done" flag for the block
+                __shared__ bool done;
+            
+                // Ensure we don't access beyond the array bounds
+                if (blockStart + tid >= n) return;
+            
+                do {
+                    done = true;
+                    __syncthreads(); // Synchronize to ensure all threads see the same initial value
+            
+                    // Even phase
+                    if (tid % 2 == 0 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
+                        if (a[blockStart + tid] > a[blockStart + tid + 1]) {
+                            // Swap elements
+                            int temp = a[blockStart + tid];
+                            a[blockStart + tid] = a[blockStart + tid + 1];
+                            a[blockStart + tid + 1] = temp;
+                            
+                            done = false;                        }
+                    }
+                    __syncthreads(); // Synchronize threads within the block
+            
+                    // Odd phase
+                    if (tid % 2 == 1 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
+                        if (a[blockStart + tid] > a[blockStart + tid + 1]) {
+                            // Swap elements
+                            int temp = a[blockStart + tid];
+                            a[blockStart + tid] = a[blockStart + tid + 1];
+                            a[blockStart + tid + 1] = temp;
+                            
+                            done = false; 
+                        }
+                    }
+                    __syncthreads(); // Synchronize threads within the block
+            
+                } while (!done); 
+            }
+
+
+            // function to get the input range that each thread needs to look at
+            __device__ int co_rank(int k, int* A, int m, int* B, int n){
+                int i = k < m ? k : m; // i = min(k, m)
+                int j = k - i;
+                int i_low = 0 > (k - n) ? 0 : k - n; // i_low = max(0, k - n)
+                int j_low = 0 > (k - m) ? 0 : k - m; // j_low = max(0, k - m)
+                int delta;
+                bool active = true;
+            
+                while (active) {
+                    if (i > 0 && j < n && A[i - 1] > B[j]) {
+                        delta = ((i - i_low + 1) >> 1); // ceil((i - i_low) / 2)
+                        j_low = j;
+                        j = j + delta;
+                        i = i - delta;
+                    } else if (j > 0 && i < m && B[j - 1] >= A[i]) {
+                        delta = ((j - j_low + 1) >> 1); // ceil((j - j_low) / 2)
+                        i_low = i;
+                        i = i + delta;
+                        j = j - delta;
+                    } else {
+                        active = false;
+                    }
+                }
+
+                return i;
+            }
+
+            __device__ void merge_sequential(int* A, int m, int* B, int n, int* C) {
+                int i = 0; // A index
+                int j = 0; // B Index
+                int k = 0; // C Index
+
+                // merge while we have A and B elements
+                while ((i < m) && (j < n)) { 
+                    if (A[i] <= B[j]) {
+                        C[k] = A[i];
+                        i++;
+                    } else {
+                        C[k] = B[j];
+                        j++;
+                    }
+                    k++;
+                }
+                // remaining elements in either A or B 
+                if (i == m) {
+                    while (j < n) {
+                        C[k] = B[j];
+                        k++;
+                        j++;
+                    }
+                } else {
+                    while (i < m) {
+                        C[k] = A[i];
+                        k++;
+                        i++;
+                    }
+                }
+            }
+            __global__ void merge_basic_kernel(int* A, int m, int* B, int n, int* C) {
+                int tid = blockIdx.x * blockDim.x + threadIdx.x;
+                int elementsPerThread = (m + n) / (blockDim.x * gridDim.x);
+                if ((m + n) % (blockDim.x * gridDim.x) != 0){
+                    elementsPerThread++;
+                }
+
+                // output start and end indices
+                int k_curr = tid * elementsPerThread;
+                int k_next = m + n;
+                if (m + n > (tid + 1) * elementsPerThread) k_next = (tid + 1) * elementsPerThread;
+            
+                int i_curr = co_rank(k_curr, A, m, B, n);
+                int i_next = co_rank(k_next, A, m, B, n);
+            
+                int j_curr = k_curr - i_curr;
+                int j_next = k_next - i_next;
+            
+                merge_sequential(&A[i_curr], i_next - i_curr, &B[j_curr], j_next - j_curr, &C[k_curr]);
+            }
+
         """
         return compiler.SourceModule(kernel)
 
@@ -91,13 +215,42 @@ class MergeSort:
             arr[i] = temp[i]
 
     @timing.time_it
-    def naive_parallel_sort(self, arr):
+    def naive_parallel_with_naive_parallel_merge(self, arr):
         """
         A naive parallel implementation using PyCUDA.
         """
         n = len(arr)
+        print("working for size", n)
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
+        print(bdim, gdim)
+
+        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
+        chunked_odd_even_sort = self.mod.get_function("chunked_odd_even_sort")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+        print(arr_d.get())
+        chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
+
+
+        merge_basic_kernel()
+        
+        
+        
+        
+        print(arr_d.get())
+
+        # for i in range(n):
+        #     merge_basic_kernel(arr_d, np.int32(n), np.int32(i % 2), block=bdim, grid=gdim)
+
+        return arr_d.get()
+    @timing.time_it
+    def naive_parallel_sort(self, arr):
+        n = len(arr)
+        bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+
+        print(bdim, gdim)
 
         odd_even_sort = self.mod.get_function("naive_odd_even_sort")
 
@@ -123,6 +276,8 @@ class MergeSort:
             return self.sequential_sort(arr)
         elif mode == "naive_parallel":
             return self.naive_parallel_sort(arr)
+        elif mode == "naive_parallel_with_naive_parallel_merge":
+            return self.naive_parallel_with_naive_parallel_merge(arr)
         elif mode.startswith("optimized_parallel"):
             optimization_level = kwargs.get("level", 1)
             return self.optimized_parallel_sort(arr, optimization_level=optimization_level)
