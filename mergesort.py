@@ -131,19 +131,24 @@ class MergeSort:
             }
             __global__ void merge_basic_kernel(int* A, int m, int* B, int n, int* C) {
                 int tid = blockIdx.x * blockDim.x + threadIdx.x;
-                int elementsPerThread = (m + n) / (blockDim.x * gridDim.x);
-                if ((m + n) % (blockDim.x * gridDim.x) != 0){
+                int elementsPerThread = (m + n) / (blockDim.x * gridDim.x); // number of input elements divided by number of threads
+                if ((m + n) % (blockDim.x * gridDim.x) != 0){ // edge case for if above is not completely divisible
                     elementsPerThread++;
                 }
 
                 // output start and end indices
-                int k_curr = tid * elementsPerThread;
-                int k_next = m + n;
-                if (m + n > (tid + 1) * elementsPerThread) k_next = (tid + 1) * elementsPerThread;
-            
-                int i_curr = co_rank(k_curr, A, m, B, n);
-                int i_next = co_rank(k_next, A, m, B, n);
-            
+                int k_curr = tid * elementsPerThread; // rank of current value in C array
+                int k_next = (tid + 1) * elementsPerThread; // rank of first element in next section of C array
+                
+                if (m + n > k_next){
+                    k_next = (tid + 1) * elementsPerThread; // edge case for above, for when next section is out of bounds 
+                }
+
+                // the range of values that this thread will transfer should be in the index range (A[i_curr], A[i_next])
+                int i_curr = co_rank(k_curr, A, m, B, n); // co rank of current k in array A
+                int i_next = co_rank(k_next, A, m, B, n); // co rank of next k in array A
+                
+                // the range of values in B array do not need to be hard searched for if we have the range in A, since i + j = k
                 int j_curr = k_curr - i_curr;
                 int j_next = k_next - i_next;
             
@@ -177,7 +182,6 @@ class MergeSort:
                     bitonic_compare_and_swap(arr, curr_index, other_index, ascending);
                 }
             }
-            
 
         """
         return compiler.SourceModule(kernel)
@@ -271,7 +275,7 @@ class MergeSort:
         """
         n = len(arr)
         print("working for size", n)
-        bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
+        bdim = (4, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
         print(bdim, gdim)
 
@@ -281,8 +285,9 @@ class MergeSort:
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
         print(arr_d.get())
         chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
+        print(arr_d.get())
 
-
+        
         merge_basic_kernel()
         
         
