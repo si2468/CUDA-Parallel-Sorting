@@ -6,8 +6,10 @@ def main():
     sorter = MergeSort()
 
     # Generate random arrays of various sizes
-    array_sizes = [16, 128, 1024, 4096]
-    modes = ["sequential", "naive_parallel", "naive_parallel_with_naive_parallel_merge"]
+    array_powers = [4, 6, 8, 10, 12, 14, 16, 18, 20]
+    array_sizes = [2 ** x for x in array_powers]
+    modes = ["sequential", "naive_parallel", "naive_parallel_with_naive_parallel_merge", "bitonic_sort_entire"]
+    modes = modes[3:]
 
     for size in array_sizes:
         print(f"\nTesting array of size {size}:")
@@ -15,9 +17,10 @@ def main():
         for mode in modes:
             # Generate a random array of integers
             random_array = np.random.randint(0, 1000, size=size)
-            
+            #print(random_array)
             # Sort using mode
             sorted_array, runtime = sorter.sort(random_array, mode=mode)
+            #print(sorted_array)
 
             # Verify correctness
             if np.array_equal(sorted_array, sorted(random_array)):

@@ -9,7 +9,7 @@ MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_at
 class MergeSort:
     def __init__(self):
         """
-        Initialize resources or configurations for sequential and parallel merge sort.
+        Initialize resources or configurations for sequential and parallel sorts.
         """
         self.version = "base"
         self.mod = self.load_module()
@@ -149,6 +149,35 @@ class MergeSort:
             
                 merge_sequential(&A[i_curr], i_next - i_curr, &B[j_curr], j_next - j_curr, &C[k_curr]);
             }
+            
+            __device__ void bitonic_compare_and_swap(int* arr, int i, int j, bool ascending) {
+                // Ascending direction
+                if (ascending && arr[i] > arr[j]) {
+                    int temp = arr[i];
+                    arr[i] = arr[j];
+                    arr[j] = temp;
+                }
+                // Descending direction
+                else if (!ascending && arr[i] < arr[j]) {
+                    int temp = arr[i];
+                    arr[i] = arr[j];
+                    arr[j] = temp;
+                }
+            }
+            
+            __global__ void bitonic_sort_entire_kernel(int* arr, int stage, int stride) {            
+                int curr_index = threadIdx.x + blockDim.x * blockIdx.x;
+                int other_index = curr_index ^ stride;  // XOR to find paired index
+            
+                if (other_index > curr_index) {
+                    // Determine the sorting direction based on the current stage
+                    bool ascending = (curr_index & stage) == 0;
+            
+                    // Bitonic swap depending on direction
+                    bitonic_compare_and_swap(arr, curr_index, other_index, ascending);
+                }
+            }
+            
 
         """
         return compiler.SourceModule(kernel)
@@ -214,6 +243,27 @@ class MergeSort:
         for i in range(left, end):
             arr[i] = temp[i]
 
+    # Host function to run the bitonic sort on the entire array
+    @timing.time_it
+    def bitonic_sort_entire(self, arr):
+        n = len(arr)
+
+        bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+    
+        bitonic_sort_entire_kernel = self.mod.get_function("bitonic_sort_entire_kernel")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+    
+        stage = 2
+        while (stage <= n):
+            stride = stage // 2
+            while stride > 0:
+                bitonic_sort_entire_kernel(arr_d, np.int32(stage), np.int32(stride), block=bdim, grid=gdim)
+                stride = stride // 2
+            stage *= 2
+        return arr_d.get()
+
     @timing.time_it
     def naive_parallel_with_naive_parallel_merge(self, arr):
         """
@@ -244,6 +294,7 @@ class MergeSort:
         #     merge_basic_kernel(arr_d, np.int32(n), np.int32(i % 2), block=bdim, grid=gdim)
 
         return arr_d.get()
+    
     @timing.time_it
     def naive_parallel_sort(self, arr):
         n = len(arr)
@@ -278,6 +329,8 @@ class MergeSort:
             return self.naive_parallel_sort(arr)
         elif mode == "naive_parallel_with_naive_parallel_merge":
             return self.naive_parallel_with_naive_parallel_merge(arr)
+        elif mode == "bitonic_sort_entire":
+            return self.bitonic_sort_entire(arr)
         elif mode.startswith("optimized_parallel"):
             optimization_level = kwargs.get("level", 1)
             return self.optimized_parallel_sort(arr, optimization_level=optimization_level)
