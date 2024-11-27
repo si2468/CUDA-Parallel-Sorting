@@ -9,8 +9,8 @@ def main():
     array_powers = [4, 6, 8, 10, 12, 14, 16, 18, 20]
     array_powers = [4, 10, 12]
     array_sizes = [2 ** x for x in array_powers]
-    modes = ["sequential", "naive_parallel", "naive_parallel_with_naive_parallel_merge", "bitonic_sort_entire"]
-    modes = modes[2:3]
+    modes = ["sequential", "naive_parallel", "naive_parallel_with_naive_parallel_merge", "bitonic_sort_entire", "bitonic_sort_chunked_naive_merge"]
+    modes = modes[4:]
 
     for size in array_sizes:
         print(f"\nTesting array of size {size}:")

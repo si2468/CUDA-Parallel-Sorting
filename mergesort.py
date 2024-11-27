@@ -172,7 +172,7 @@ class MergeSort:
             
             __global__ void bitonic_sort_entire_kernel(int* arr, int stage, int stride) {            
                 int curr_index = threadIdx.x + blockDim.x * blockIdx.x;
-                int other_index = curr_index ^ stride;  // XOR to find paired index
+                int other_index = curr_index ^ stride;  // XOR to find paired index with wrapping around
             
                 if (other_index > curr_index) {
                     // Determine the sorting direction based on the current stage
@@ -182,6 +182,31 @@ class MergeSort:
                     bitonic_compare_and_swap(arr, curr_index, other_index, ascending);
                 }
             }
+
+            __global__ void chunked_bitonic_sort(int* arr, int n) {
+                int tid = threadIdx.x;
+                int chunk_size = blockDim.x;
+                int chunk_start = blockIdx.x * chunk_size;
+                int curr_index = chunk_start + tid;
+            
+                // Bitonic sort in global memory
+                for (int size = 2; size <= chunk_size; size = size * 2) {
+                    for (int stride = size / 2; stride > 0; stride = stride / 2) {
+                        int other_index = curr_index ^ stride;  // Find other index using XOR trick to wrap around
+            
+                        // Ensure other index is within bounds of the chunk
+                        if (other_index > curr_index) {  
+                            bool ascending = (tid & size) == 0;
+                            // Compare and swap based on ascending or descending order
+                            bitonic_compare_and_swap(arr, curr_index, other_index, ascending);
+                        }
+                        __syncthreads();  // Synchronize threads after each stride
+                    }
+                }
+            }
+
+
+
 
         """
         return compiler.SourceModule(kernel)
@@ -268,6 +293,27 @@ class MergeSort:
             stage *= 2
         return arr_d.get()
 
+    # Host function to run the bitonic sort on chunks of the array
+    @timing.time_it
+    def bitonic_sort_chunked_naive_merge(self, arr):
+        n = len(arr)
+        chunk_size = MAX_THREAD_PER_BLOCK
+        if chunk_size > n:
+            chunk_size = n
+        bdim = (chunk_size, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+    
+        chunked_bitonic_sort = self.mod.get_function("chunked_bitonic_sort")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+
+        print(bdim, gdim)
+
+        chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
+    
+        print(arr_d.get())
+        return arr_d.get()
+
     @timing.time_it
     def naive_parallel_with_naive_parallel_merge(self, arr):
         """
@@ -336,6 +382,8 @@ class MergeSort:
             return self.naive_parallel_with_naive_parallel_merge(arr)
         elif mode == "bitonic_sort_entire":
             return self.bitonic_sort_entire(arr)
+        elif mode == "bitonic_sort_chunked_naive_merge":
+            return self.bitonic_sort_chunked_naive_merge(arr)
         elif mode.startswith("optimized_parallel"):
             optimization_level = kwargs.get("level", 1)
             return self.optimized_parallel_sort(arr, optimization_level=optimization_level)
