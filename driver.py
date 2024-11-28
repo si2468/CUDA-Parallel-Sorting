@@ -7,10 +7,12 @@ def main():
 
     # Generate random arrays of various sizes
     array_powers = [4, 6, 8, 10, 12, 14, 16, 18, 20]
-    array_powers = [4, 10, 12]
+    array_powers = [4, 10, 12, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24]
+    array_powers = [11, 21, 20, 22, 24]
+    array_powers = [19, 20]
     array_sizes = [2 ** x for x in array_powers]
     modes = ["sequential", "naive_parallel", "naive_parallel_with_naive_parallel_merge", "bitonic_sort_entire", "bitonic_sort_chunked_naive_merge"]
-    modes = modes[4:]
+    modes = modes[2:3]
 
     for size in array_sizes:
         print(f"\nTesting array of size {size}:")
@@ -21,13 +23,19 @@ def main():
             #print(random_array)
             # Sort using mode
             sorted_array, runtime = sorter.sort(random_array, mode=mode)
-            #print(sorted_array)
+            #print(list(sorted_array))
+            # chunk_count = 1  # Start with 1 chunk
+            # for i in range(1, len(sorted_array)):
+            #     if sorted_array[i] < sorted_array[i - 1]:  # If current element is smaller than previous, a new chunk starts
+            #         chunk_count += 1
+        
+            # print( chunk_count)
 
             # Verify correctness
             if np.array_equal(sorted_array, sorted(random_array)):
                 print(f"Test Passed for size {size} mode {mode}.")
             else:
-                assert False, "test failed"
+                assert False
                 print(f"Test Failed for size {size} mode {mode}.")
                 print(f"Original Array (first 10 elements): {random_array[:10]} ...")
                 print(f"Sorted Array (first 10 elements): {sorted_array[:10]} ...")

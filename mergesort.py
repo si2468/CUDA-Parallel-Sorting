@@ -27,20 +27,21 @@ class MergeSort:
                 }
             }
             __global__ void chunked_odd_even_sort(int32_t* a, int n) {
-                int tid = threadIdx.x; // Thread index within block
-                int blockStart = blockIdx.x * blockDim.x; // Start index of the chunk for this block
-                int blockSize = blockDim.x; // Number of elements in the chunk
-            
-                // Shared memory to store the "done" flag for the block
-                __shared__ bool done;
-            
+                int tid = threadIdx.x;  // Thread index within block
+                int blockStart = blockIdx.x * blockDim.x;  // Start index of the chunk for this block
+                int blockSize = blockDim.x;  // Number of elements in the chunk
+                
                 // Ensure we don't access beyond the array bounds
                 if (blockStart + tid >= n) return;
-            
+                
+                // Shared memory to store the "done" flag for the block
+                __shared__ bool done;
+                
                 do {
-                    done = true;
-                    __syncthreads(); // Synchronize to ensure all threads see the same initial value
-            
+                    // Initialize done flag to true for each iteration
+                    if (tid == 0) done = true;
+                    __syncthreads();  // all threads should know about done variable
+                    
                     // Even phase
                     if (tid % 2 == 0 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
                         if (a[blockStart + tid] > a[blockStart + tid + 1]) {
@@ -48,11 +49,11 @@ class MergeSort:
                             int temp = a[blockStart + tid];
                             a[blockStart + tid] = a[blockStart + tid + 1];
                             a[blockStart + tid + 1] = temp;
-                            
-                            done = false;                        }
+                            done = false;
+                        }
                     }
-                    __syncthreads(); // Synchronize threads within the block
-            
+                    __syncthreads();  // Synchronize threads within the block
+                    
                     // Odd phase
                     if (tid % 2 == 1 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
                         if (a[blockStart + tid] > a[blockStart + tid + 1]) {
@@ -60,14 +61,14 @@ class MergeSort:
                             int temp = a[blockStart + tid];
                             a[blockStart + tid] = a[blockStart + tid + 1];
                             a[blockStart + tid + 1] = temp;
-                            
-                            done = false; 
+                            done = false;
                         }
                     }
-                    __syncthreads(); // Synchronize threads within the block
-            
-                } while (!done); 
+                    __syncthreads();  // Synchronize threads within the block
+                    
+                } while (!done);  // Repeat until the chunk is sorted
             }
+
 
 
             // function to get the input range that each thread needs to look at
@@ -298,20 +299,51 @@ class MergeSort:
     def bitonic_sort_chunked_naive_merge(self, arr):
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
+        num_chunks = n // chunk_size
         if chunk_size > n:
             chunk_size = n
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
         chunked_bitonic_sort = self.mod.get_function("chunked_bitonic_sort")
+        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
-        print(bdim, gdim)
+        #print(bdim, gdim)
 
         chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
+        
+        cur_chunk_size = chunk_size
+        num_merges = num_chunks // 2
+
+        num_elements_per_thread = 1
+
+        while(num_merges > 0):
+            #print(num_merges)
+            new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+            
+            num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
+        
+            bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
+            gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
+            for i in range(0, num_merges):
+
+                A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
+                B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+
+                C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+                
+                merge_basic_kernel(A_chunk, np.int32(cur_chunk_size), B_chunk, np.int32(cur_chunk_size), C_chunk, block=bdim, grid=gdim)
+            # ensure all merges in this stage have completed before moving onto the next merge
+            driver.Context.synchronize()
+            arr_d = new_arr
+                
+            cur_chunk_size *= 2
+            num_merges = num_merges // 2
+            
     
-        print(arr_d.get())
+        #print(arr_d.get())
         return arr_d.get()
 
     @timing.time_it
@@ -321,7 +353,7 @@ class MergeSort:
         """
         n = len(arr)
         print("working for size", n)
-        bdim = (4, 1, 1)
+        bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
         print(bdim, gdim)
 
@@ -329,20 +361,40 @@ class MergeSort:
         chunked_odd_even_sort = self.mod.get_function("chunked_odd_even_sort")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
-        print(arr_d.get())
         chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
         print(arr_d.get())
+        if n <= 1024:
+            return arr_d.get()
 
-        
-        merge_basic_kernel()
-        
-        
-        
-        
-        print(arr_d.get())
+        chunk_size = 1024
+        num_chunks = n // chunk_size
+        cur_chunk_size = chunk_size
+        num_merges = num_chunks // 2
 
-        # for i in range(n):
-        #     merge_basic_kernel(arr_d, np.int32(n), np.int32(i % 2), block=bdim, grid=gdim)
+        num_elements_per_thread = 1
+
+        while(num_merges > 0):
+            #print(num_merges)
+            new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+            
+            num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
+        
+            bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
+            gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
+            for i in range(0, num_merges):
+
+                A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
+                B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+
+                C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+                
+                merge_basic_kernel(A_chunk, np.int32(cur_chunk_size), B_chunk, np.int32(cur_chunk_size), C_chunk, block=bdim, grid=gdim)
+            # ensure all merges in this stage have completed before moving onto the next merge
+            driver.Context.synchronize()
+            arr_d = new_arr
+                
+            cur_chunk_size *= 2
+            num_merges = num_merges // 2
 
         return arr_d.get()
     
