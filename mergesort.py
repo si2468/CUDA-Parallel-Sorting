@@ -319,25 +319,32 @@ class MergeSort:
 
         num_elements_per_thread = 1
 
+        new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+
         while(num_merges > 0):
             #print(num_merges)
-            new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
             
             num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
         
             bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
             gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
             for i in range(0, num_merges):
+                #print(i)
 
                 A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
                 B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
 
                 C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+
+                # A_chunk_ptr = int(arr_d.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
+                # B_chunk_ptr = A_chunk_ptr + cur_chunk_size * arr_d.dtype.itemsize
+                # C_chunk_ptr = int(new_arr.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
                 
                 merge_basic_kernel(A_chunk, np.int32(cur_chunk_size), B_chunk, np.int32(cur_chunk_size), C_chunk, block=bdim, grid=gdim)
             # ensure all merges in this stage have completed before moving onto the next merge
             driver.Context.synchronize()
-            arr_d = new_arr
+            arr_d, new_arr = new_arr, arr_d
+            
                 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
