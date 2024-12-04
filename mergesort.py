@@ -39,6 +39,7 @@ class MergeSort:
                 
                 do {
                     // Initialize done flag to true for each iteration
+                    __syncthreads();
                     if (tid == 0) done = true;
                     __syncthreads();  // all threads should know about done variable
                     
@@ -67,6 +68,63 @@ class MergeSort:
                     __syncthreads();  // Synchronize threads within the block
                     
                 } while (!done);  // Repeat until the chunk is sorted
+            }
+
+            __global__ void shared_chunked_odd_even_sort(int32_t* a, int n) {
+                int tid = threadIdx.x;  // Thread index within block
+                int blockStart = blockIdx.x * blockDim.x;  // Start index of the chunk for this block
+                int blockSize = blockDim.x;  // Number of elements in the chunk
+                int globalIndex = blockStart  + tid;
+                
+                // Ensure we don't access beyond the array bounds
+                if (globalIndex >= n) return;
+
+                // tiled shared memory approach
+                extern __shared__ int sm[];
+                if (globalIndex < n) {
+                    sm[tid] = a[globalIndex];
+                }
+                __syncthreads();
+                
+                // Shared memory to store the "done" flag for the block
+                __shared__ bool done;
+                
+                do {
+                    __syncthreads();
+                    // Initialize done flag to true for each iteration
+                    if (tid == 0) done = true;
+                    __syncthreads();  // all threads should know about done variable
+                    
+                    // Even phase
+                    if (tid % 2 == 0 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
+                        if (sm[tid] > sm[tid + 1]) {
+                            // Swap elements
+                            int temp = sm[tid];
+                            sm[tid] = sm[tid + 1];
+                            sm[tid + 1] = temp;
+                            done = false;
+                        }
+                    }
+                    __syncthreads();  // Synchronize threads within the block
+                    
+                    // Odd phase
+                    if (tid % 2 == 1 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
+                        if (sm[tid] > sm[tid + 1]) {
+                            // Swap elements
+                            int temp = sm[tid];
+                            sm[tid] = sm[tid + 1];
+                            sm[tid + 1] = temp;
+                            done = false;
+                        }
+                    }
+                    __syncthreads();  // Synchronize threads within the block
+                    
+                } while (!done);  // Repeat until the chunk is sorted
+
+                if (globalIndex < n) {
+                    a[globalIndex] = sm[tid];
+                }
+                
             }
 
 
@@ -229,7 +287,6 @@ class MergeSort:
                         __syncthreads();
                     }
                 }
-                // Step 3: Copy sorted data back to shared memory
                 if (curr_index < n) {
                     arr[curr_index] = sm[tid];
                 }
@@ -438,27 +495,91 @@ class MergeSort:
             cur_chunk_size *= 2
             num_merges = num_merges // 2
             
-    
-        #print(arr_d.get())
         return arr_d.get()
 
     @timing.time_it
-    def naive_parallel_with_naive_parallel_merge(self, arr):
+    def shared_chunked_odd_even_sort_with_naive_parallel_merge(self, arr):
+        """
+        Shared-memory optimized chunked odd even sort with a naive parallel merge.
+        """
+        n = len(arr)
+        bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+
+        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
+        shared_chunked_odd_even_sort = self.mod.get_function("shared_chunked_odd_even_sort")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+        shared_memory_size = bdim[0] * arr.dtype.itemsize
+        shared_chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_memory_size)
+        if n <= 1024:
+            return arr_d.get()
+
+        chunk_size = 1024
+        num_chunks = n // chunk_size
+        cur_chunk_size = chunk_size
+        num_merges = num_chunks // 2
+
+        num_elements_per_thread = 1
+
+        while(num_merges > 0):
+            #print(num_merges)
+            new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+            
+            num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
+        
+            bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
+            gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
+            for i in range(0, num_merges):
+
+                A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
+                B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+
+                C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+                
+                merge_basic_kernel(A_chunk, np.int32(cur_chunk_size), B_chunk, np.int32(cur_chunk_size), C_chunk, block=bdim, grid=gdim)
+            # ensure all merges in this stage have completed before moving onto the next merge
+            driver.Context.synchronize()
+            arr_d = new_arr
+                
+            cur_chunk_size *= 2
+            num_merges = num_merges // 2
+
+        return arr_d.get()
+
+    def are_chunks_sorted(self, arr, chunk_size=1024):
+
+        num_chunks = len(arr) // chunk_size
+
+        for chunk in range(num_chunks):
+
+            start = chunk * chunk_size
+            check = True
+            for i in range(start + 1, start + chunk_size):
+                if arr[i] < arr[i - 1]:
+                    check = False
+                    print(start)
+                    print(chunk, i, i - start)
+                    #print(list(arr)[start: start + chunk_size])
+            if not check:
+                print("chunk", chunk, " had some issues")
+        return True
+            
+
+    @timing.time_it
+    def chunked_odd_even_sort_with_naive_parallel_merge(self, arr):
         """
         A naive parallel implementation using PyCUDA.
         """
         n = len(arr)
-        print("working for size", n)
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
-        print(bdim, gdim)
 
         merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
         chunked_odd_even_sort = self.mod.get_function("chunked_odd_even_sort")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
         chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
-        print(arr_d.get())
         if n <= 1024:
             return arr_d.get()
 
@@ -495,12 +616,10 @@ class MergeSort:
         return arr_d.get()
     
     @timing.time_it
-    def naive_parallel_sort(self, arr):
+    def odd_even_sort_entire(self, arr):
         n = len(arr)
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
-
-        print(bdim, gdim)
 
         odd_even_sort = self.mod.get_function("naive_odd_even_sort")
 
@@ -524,10 +643,12 @@ class MergeSort:
         """
         if mode == "sequential":
             return self.sequential_sort(arr)
-        elif mode == "naive_parallel":
-            return self.naive_parallel_sort(arr)
-        elif mode == "naive_parallel_with_naive_parallel_merge":
-            return self.naive_parallel_with_naive_parallel_merge(arr)
+        elif mode == "odd_even_sort_entire":
+            return self.odd_even_sort_entire(arr)
+        elif mode == "chunked_odd_even_sort_with_naive_parallel_merge":
+            return self.chunked_odd_even_sort_with_naive_parallel_merge(arr)
+        elif mode == "shared_chunked_odd_even_sort_with_naive_parallel_merge":
+            return self.shared_chunked_odd_even_sort_with_naive_parallel_merge(arr)
         elif mode == "bitonic_sort_entire":
             return self.bitonic_sort_entire(arr)
         elif mode == "bitonic_sort_chunked_naive_merge":
