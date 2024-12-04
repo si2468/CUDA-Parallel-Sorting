@@ -206,6 +206,35 @@ class MergeSort:
                 }
             }
 
+            __global__ void shared_chunked_bitonic_sort(int* arr, int n) {
+                int tid = threadIdx.x;
+                int chunk_size = blockDim.x;
+                int chunk_start = blockIdx.x * chunk_size;
+                int curr_index = chunk_start + tid;
+            
+                // tiling shared memory approach
+                extern __shared__ int sm[];
+                if (curr_index < n) {
+                    sm[tid] = arr[curr_index];
+                }
+                __syncthreads();
+                // Shared memory bitonic sort
+                for (int size = 2; size <= blockDim.x; size = size * 2) {
+                    for (int stride = size / 2; stride > 0; stride = stride / 2) {
+                        int other_index = tid ^ stride; 
+                        if (other_index > tid) {  
+                            bool ascending = ((size & tid) == 0);
+                            bitonic_compare_and_swap(sm, tid, other_index, ascending);
+                        }
+                        __syncthreads();
+                    }
+                }
+                // Step 3: Copy sorted data back to shared memory
+                if (curr_index < n) {
+                    arr[curr_index] = sm[tid];
+                }
+            }
+
 
 
 
@@ -353,6 +382,66 @@ class MergeSort:
         #print(arr_d.get())
         return arr_d.get()
 
+    # Host function to run the shared_mem bitonic sort on chunks of the array
+    @timing.time_it
+    def shared_bitonic_sort_chunked_naive_merge(self, arr):
+        n = len(arr)
+        chunk_size = MAX_THREAD_PER_BLOCK
+        num_chunks = n // chunk_size
+        if chunk_size > n:
+            chunk_size = n
+        bdim = (chunk_size, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+    
+        shared_chunked_bitonic_sort = self.mod.get_function("shared_chunked_bitonic_sort")
+        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+
+        #print(bdim, gdim)
+        # shared memory required per thread block is just 4 bytes per element in the chunk
+        shared_mem_size = chunk_size * arr.dtype.itemsize
+        shared_chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_mem_size)
+        
+        cur_chunk_size = chunk_size
+        num_merges = num_chunks // 2
+
+        num_elements_per_thread = 1
+
+        new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+
+        while(num_merges > 0):
+            #print(num_merges)
+            
+            num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
+        
+            bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
+            gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
+            for i in range(0, num_merges):
+                #print(i)
+
+                A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
+                B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+
+                C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
+
+                # A_chunk_ptr = int(arr_d.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
+                # B_chunk_ptr = A_chunk_ptr + cur_chunk_size * arr_d.dtype.itemsize
+                # C_chunk_ptr = int(new_arr.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
+                
+                merge_basic_kernel(A_chunk, np.int32(cur_chunk_size), B_chunk, np.int32(cur_chunk_size), C_chunk, block=bdim, grid=gdim)
+            # ensure all merges in this stage have completed before moving onto the next merge
+            driver.Context.synchronize()
+            arr_d, new_arr = new_arr, arr_d
+            
+                
+            cur_chunk_size *= 2
+            num_merges = num_merges // 2
+            
+    
+        #print(arr_d.get())
+        return arr_d.get()
+
     @timing.time_it
     def naive_parallel_with_naive_parallel_merge(self, arr):
         """
@@ -443,6 +532,8 @@ class MergeSort:
             return self.bitonic_sort_entire(arr)
         elif mode == "bitonic_sort_chunked_naive_merge":
             return self.bitonic_sort_chunked_naive_merge(arr)
+        elif mode == "shared_bitonic_sort_chunked_naive_merge":
+            return self.shared_bitonic_sort_chunked_naive_merge(arr)
         elif mode.startswith("optimized_parallel"):
             optimization_level = kwargs.get("level", 1)
             return self.optimized_parallel_sort(arr, optimization_level=optimization_level)
