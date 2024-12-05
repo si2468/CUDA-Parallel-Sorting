@@ -5,7 +5,6 @@ import timing
 from math import ceil
 
 MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_THREADS_PER_BLOCK)
-MAX_THREAD_PER_BLOCK = 2
 MAX_SHARED_MEMORY_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_SHARED_MEMORY_PER_BLOCK)
 
 class MergeSort:
@@ -344,7 +343,6 @@ class MergeSort:
                     j++;
                 }
             }
-
             __global__ void merge_parallel_kernel_global(int *arr_d, int *temp_d, int n, int cur_chunk_size) {
                 int tid = threadIdx.x;
                 int bid = blockIdx.x;
@@ -357,37 +355,41 @@ class MergeSort:
                 int left_size = mid - start;
                 int right_size = end - mid;
 
-                // Debug prints
-                if (tid == 0) {
-                    printf("Block %d: start=%d, mid=%d, end=%d, left_size=%d, right_size=%d\\n", bid, start, mid, end, left_size, right_size);
-                }
+                int *left_ptr = temp_d + start;
+                int *right_ptr = temp_d + mid;
 
-                // Merge the two subarrays into temp_d using co_rank
+                // Copy subarrays to temp_d
+                for (int idx = tid; idx < left_size; idx += blockDim.x) {
+                    left_ptr[idx] = arr_d[start + idx];
+                }
+                for (int idx = tid; idx < right_size; idx += blockDim.x) {
+                    right_ptr[idx] = arr_d[mid + idx];
+                }
+                __syncthreads();
+
+                // Merge the two subarrays back into arr_d using co_rank
                 int i = 0, j = 0, k = start;
                 while (i < left_size && j < right_size) {
-                    int rank = co_rank(i + j, arr_d + start, left_size, arr_d + mid, right_size);
-                    if (rank < left_size && (j >= right_size || arr_d[start + rank] <= arr_d[mid + j])) {
-                        temp_d[start + k] = arr_d[start + rank];
+                    int rank = co_rank(i + j, left_ptr, left_size, right_ptr, right_size);
+                    if (rank < left_size && (j >= right_size || left_ptr[rank] <= right_ptr[j])) {
+                        arr_d[start + i + j] = left_ptr[rank];
                         i++;
                     } else {
-                        temp_d[start + k] = arr_d[mid + j];
+                        arr_d[start + i + j] = right_ptr[j];
                         j++;
                     }
-                    k++;
                 }
 
                 // Copy any remaining elements of left_ptr
                 while (i < left_size) {
-                    temp_d[start + k] = arr_d[start + i];
+                    arr_d[start + i + j] = left_ptr[i];
                     i++;
-                    k++;
                 }
 
                 // Copy any remaining elements of right_ptr
                 while (j < right_size) {
-                    temp_d[start + k] = arr_d[mid + j];
+                    arr_d[start + i + j] = right_ptr[j];
                     j++;
-                    k++;
                 }
             }
         """
@@ -607,20 +609,10 @@ class MergeSort:
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
-        #print(bdim, gdim)
         # shared memory required per thread block is just 4 bytes per element in the chunk
         shared_mem_size = chunk_size * arr.dtype.itemsize
         shared_chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_mem_size)
         
-        print("bitonic sorted array: ")
-        for idx, i in enumerate(arr_d.get()):
-            #if idx == MAX_THREAD_PER_BLOCK:
-            #    print("\n")
-            if idx % (MAX_THREAD_PER_BLOCK) == 0:
-                print(",", end="")
-            print(i, end=" ")
-        print("\n")
-
         cur_chunk_size = chunk_size
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
@@ -631,37 +623,18 @@ class MergeSort:
             gdim = (ceil(n / (2 * cur_chunk_size)), 1, 1)
             shared_mem_size = 2 * cur_chunk_size * arr.dtype.itemsize
 
-            print(f"Launching kernel with bdim={bdim}, gdim={gdim}, shared_mem_size={shared_mem_size}")
-            #merge_parallel_shared_kernel(arr_d, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim, shared=shared_mem_size)
-            merge_parallel_global_kernel(arr_d, new_arr, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim)
-            """if shared_mem_size > MAX_SHARED_MEMORY_PER_BLOCK:
+            if shared_mem_size > MAX_SHARED_MEMORY_PER_BLOCK:
                 # Use global memory kernel
-                print(f"Launching global memory kernel with bdim={bdim}, gdim={gdim}")
+                #print(f"Launching global memory kernel with bdim={bdim}, gdim={gdim}")
                 merge_parallel_global_kernel(arr_d, new_arr, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim)
             else:
                 # Use shared memory kernel
-                print(f"Launching shared memory kernel with bdim={bdim}, gdim={gdim}, shared_mem_size={shared_mem_size}")
-                merge_parallel_shared_kernel(arr_d, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim, shared=shared_mem_size)"""
+                #print(f"Launching shared memory kernel with bdim={bdim}, gdim={gdim}, shared_mem_size={shared_mem_size}")
+                merge_parallel_shared_kernel(arr_d, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim, shared=shared_mem_size)
 
             driver.Context.synchronize()
-            arr_d, new_arr = new_arr, arr_d
-            if (shared_mem_size > MAX_SHARED_MEMORY_PER_BLOCK):
-                arr_d, new_arr = new_arr, arr_d
-            #assert np.array_equal(arr_d[:2*cur_chunk_size], sorted(arr_d[:2*cur_chunk_size])), "first chunk not sorted"
-            print("merge: ")
-            for idx, i in enumerate(arr_d.get()):
-                if idx % (2 * MAX_THREAD_PER_BLOCK) == 0:
-                    print(",", end="")
-                print(i, end=" ")
-            print("\n")
             cur_chunk_size *= 2
 
-        print("\n\nfinal sorted array")
-        for idx, i in enumerate(arr_d.get()):
-            if idx == 1024:
-                print("\n")
-            print(i, end=" ")
-        print("\n")
         return arr_d.get()
 
     @timing.time_it
