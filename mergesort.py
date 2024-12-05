@@ -187,6 +187,7 @@ class MergeSort:
                         i++;
                     }
                 }
+                
             }
             __global__ void merge_basic_kernel(int* A, int m, int* B, int n, int* C) {
                 int tid = blockIdx.x * blockDim.x + threadIdx.x;
@@ -199,8 +200,8 @@ class MergeSort:
                 int k_curr = tid * elementsPerThread; // rank of current value in C array
                 int k_next = (tid + 1) * elementsPerThread; // rank of first element in next section of C array
                 
-                if (m + n > k_next){
-                    k_next = (tid + 1) * elementsPerThread; // edge case for above, for when next section is out of bounds 
+                if (m + n < k_next){
+                    k_next = m + n; // edge case for above, for when next section is out of bounds 
                 }
 
                 // the range of values that this thread will transfer should be in the index range (A[i_curr], A[i_next])
@@ -227,6 +228,67 @@ class MergeSort:
                     arr[i] = arr[j];
                     arr[j] = temp;
                 }
+            }
+            // smallest chunk_size will be 1024
+            __global__ void chunked_merge_basic_kernel(int* arr, int* C, int chunk_size, int elementsPerThread, int length) {
+
+                int elements_per_threadblock = elementsPerThread * blockDim.x;
+                int threadblocks_per_chunk_pair = chunk_size * 2 / elements_per_threadblock;
+                
+                int chunk_pair_index = blockIdx.x / threadblocks_per_chunk_pair;
+                
+
+                // this is the start of the "A" and "B" arrays in terms of indices into the array arr
+                // this was calculated by finding the number of threads before the 
+                int A_chunk_start_index = elements_per_threadblock * chunk_pair_index * threadblocks_per_chunk_pair;
+                int B_chunk_start_index = A_chunk_start_index + chunk_size;
+                int* A = arr + A_chunk_start_index;
+                int* B = arr + B_chunk_start_index;
+    
+                int m = chunk_size;
+                int n = chunk_size;
+
+                // this algorithm works based on the tid within the pair of arrays we are merging
+                // the number of elements before can be calculated as A_chunk_start_index
+                int tid = blockIdx.x * blockDim.x + threadIdx.x;
+                int chunked_tid = tid - (A_chunk_start_index / elementsPerThread);
+
+                // output start and end indices within this block of work ( 2 chunks that we are merging)
+                int blocked_k_curr = chunked_tid * elementsPerThread; // blocked rank of current value in C array
+                int blocked_k_next = (chunked_tid + 1) * elementsPerThread; // blocked rank of first element in next section of C array
+                
+                if (m + n < blocked_k_next){
+                    blocked_k_next = m + n; // edge case for above, for when next section is out of bounds 
+                }
+
+                // the range of values that this thread will transfer should be in the index range (A[i_curr], A[i_next])
+                // co rank expects A and B as normal arrays and K as if C was a normal array
+                int blocked_i_curr = co_rank(blocked_k_curr, A, m, B, n); // co rank of current k in array A
+                int blocked_i_next = co_rank(blocked_k_next, A, m, B, n); // co rank of next k in array A
+
+                // the range of values in B array do not need to be hard searched for if we have the range in A, since i + j = k
+                int blocked_j_curr = blocked_k_curr - blocked_i_curr;
+                int blocked_j_next = blocked_k_next - blocked_i_next;
+
+                // These are the indices in the global arrays, not the subarrays
+                // int i_curr = A_chunk_start_index + blocked_i_curr;
+                // int i_next = A_chunk_start_index + blocked_i_next;
+                // int j_curr = B_chunk_start_index + blocked_j_curr;
+                // int j_next = B_chunk_start_index + blocked_j_next;
+                // int k_curr = A_chunk_start_index + blocked_k_curr;
+
+
+                // these are the relavant pointers - ranges in the blocked A subarray, ranges in the blocked B subarray, and the rank in the global C array
+                int i_curr = blocked_i_curr;
+                int i_next = blocked_i_next;
+                int j_curr = blocked_j_curr;
+                int j_next = blocked_j_next;
+                int k_curr = A_chunk_start_index + blocked_k_curr;
+
+                //sequentially merge however many elements each thread is set to merge
+
+                merge_sequential(&A[i_curr], i_next - i_curr, &B[j_curr], j_next - j_curr, &C[k_curr]);
+
             }
             
             __global__ void bitonic_sort_entire_kernel(int* arr, int stage, int stride) {            
@@ -382,7 +444,7 @@ class MergeSort:
 
     # Host function to run the bitonic sort on chunks of the array
     @timing.time_it
-    def bitonic_sort_chunked_naive_merge(self, arr):
+    def chunked_bitonic_sort_naive_merge(self, arr):
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
@@ -437,6 +499,50 @@ class MergeSort:
             
     
         #print(arr_d.get())
+        return arr_d.get()
+
+    # Host function to run the bitonic sort on chunks of the array, with a chunked merge
+    @timing.time_it
+    def chunked_bitonic_sort_chunked_merge(self, arr):
+        n = len(arr)
+        chunk_size = MAX_THREAD_PER_BLOCK
+        num_chunks = n // chunk_size
+        if chunk_size > n:
+            chunk_size = n
+        bdim = (chunk_size, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+    
+        chunked_bitonic_sort = self.mod.get_function("chunked_bitonic_sort")
+        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
+
+        chunked_merge_basic_kernel = self.mod.get_function("chunked_merge_basic_kernel")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+
+        chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
+        
+        cur_chunk_size = chunk_size
+        num_merges = num_chunks // 2
+
+        num_elements_per_thread = 2
+
+        new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+
+        while(num_merges > 0):
+                        
+            num_threads_total = n // num_elements_per_thread
+            bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
+            gdim = (ceil(num_threads_total / (bdim[0])), 1, 1)
+
+            chunked_merge_basic_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(num_elements_per_thread), np.int32(n), block=bdim, grid=gdim)
+                        
+            driver.Context.synchronize()
+            arr_d, new_arr = new_arr, arr_d
+            
+                
+            cur_chunk_size *= 2
+            num_merges = num_merges // 2
+            
         return arr_d.get()
 
     # Host function to run the shared_mem bitonic sort on chunks of the array
@@ -558,11 +664,12 @@ class MergeSort:
             for i in range(start + 1, start + chunk_size):
                 if arr[i] < arr[i - 1]:
                     check = False
-                    print(start)
-                    print(chunk, i, i - start)
+                    #print(start)
+                    #print(chunk, i, i - start)
                     #print(list(arr)[start: start + chunk_size])
             if not check:
-                print("chunk", chunk, " had some issues")
+                #print("chunk", chunk, " had some issues")
+                return False
         return True
             
 
@@ -651,8 +758,10 @@ class MergeSort:
             return self.shared_chunked_odd_even_sort_with_naive_parallel_merge(arr)
         elif mode == "bitonic_sort_entire":
             return self.bitonic_sort_entire(arr)
-        elif mode == "bitonic_sort_chunked_naive_merge":
-            return self.bitonic_sort_chunked_naive_merge(arr)
+        elif mode == "chunked_bitonic_sort_naive_merge":
+            return self.chunked_bitonic_sort_naive_merge(arr)
+        elif mode == "chunked_bitonic_sort_chunked_merge":
+            return self.chunked_bitonic_sort_chunked_merge(arr)
         elif mode == "shared_bitonic_sort_chunked_naive_merge":
             return self.shared_bitonic_sort_chunked_naive_merge(arr)
         elif mode.startswith("optimized_parallel"):
