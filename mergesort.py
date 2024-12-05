@@ -5,6 +5,8 @@ import timing
 from math import ceil
 
 MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_THREADS_PER_BLOCK)
+MAX_THREAD_PER_BLOCK = 2
+MAX_SHARED_MEMORY_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_SHARED_MEMORY_PER_BLOCK)
 
 class MergeSort:
     def __init__(self):
@@ -292,9 +294,102 @@ class MergeSort:
                 }
             }
 
+            __global__ void merge_parallel_kernel_shared(int *arr_d, int n, int cur_chunk_size) {
+                extern __shared__ int shared_mem[];
+                int tid = threadIdx.x;
+                int bid = blockIdx.x;
+                int start = 2 * bid * cur_chunk_size;
+                int mid = start + cur_chunk_size;
+                int end = min(start + 2 * cur_chunk_size, n);
 
+                if (start >= n) return;
 
+                int left_size = mid - start;
+                int right_size = end - mid;
 
+                int *left_ptr = shared_mem;
+                int *right_ptr = shared_mem + left_size;
+
+                // Load left and right subarrays into shared memory
+                for (int idx = tid; idx < left_size; idx += blockDim.x) {
+                    left_ptr[idx] = arr_d[start + idx];
+                }
+                for (int idx = tid; idx < right_size; idx += blockDim.x) {
+                    right_ptr[idx] = arr_d[mid + idx];
+                }
+                __syncthreads();
+
+                // Merge the two subarrays back into arr_d using co_rank
+                int i = 0, j = 0, k = start;
+                while (i < left_size && j < right_size) {
+                    int rank = co_rank(i + j, left_ptr, left_size, right_ptr, right_size);
+                    if (rank < left_size && (j >= right_size || left_ptr[rank] <= right_ptr[j])) {
+                        arr_d[start + i + j] = left_ptr[rank];
+                        i++;
+                    } else {
+                        arr_d[start + i + j] = right_ptr[j];
+                        j++;
+                    }
+                }
+
+                // Copy any remaining elements of left_ptr
+                while (i < left_size) {
+                    arr_d[start + i + j] = left_ptr[i];
+                    i++;
+                }
+
+                // Copy any remaining elements of right_ptr
+                while (j < right_size) {
+                    arr_d[start + i + j] = right_ptr[j];
+                    j++;
+                }
+            }
+
+            __global__ void merge_parallel_kernel_global(int *arr_d, int *temp_d, int n, int cur_chunk_size) {
+                int tid = threadIdx.x;
+                int bid = blockIdx.x;
+                int start = 2 * bid * cur_chunk_size;
+                int mid = start + cur_chunk_size;
+                int end = min(start + 2 * cur_chunk_size, n);
+
+                if (start >= n) return;
+
+                int left_size = mid - start;
+                int right_size = end - mid;
+
+                // Debug prints
+                if (tid == 0) {
+                    printf("Block %d: start=%d, mid=%d, end=%d, left_size=%d, right_size=%d\\n", bid, start, mid, end, left_size, right_size);
+                }
+
+                // Merge the two subarrays into temp_d using co_rank
+                int i = 0, j = 0, k = start;
+                while (i < left_size && j < right_size) {
+                    int rank = co_rank(i + j, arr_d + start, left_size, arr_d + mid, right_size);
+                    if (rank < left_size && (j >= right_size || arr_d[start + rank] <= arr_d[mid + j])) {
+                        temp_d[start + k] = arr_d[start + rank];
+                        i++;
+                    } else {
+                        temp_d[start + k] = arr_d[mid + j];
+                        j++;
+                    }
+                    k++;
+                }
+
+                // Copy any remaining elements of left_ptr
+                while (i < left_size) {
+                    temp_d[start + k] = arr_d[start + i];
+                    i++;
+                    k++;
+                }
+
+                // Copy any remaining elements of right_ptr
+                while (j < right_size) {
+                    temp_d[start + k] = arr_d[mid + j];
+                    j++;
+                    k++;
+                }
+            }
         """
         return compiler.SourceModule(kernel)
 
@@ -498,6 +593,78 @@ class MergeSort:
         return arr_d.get()
 
     @timing.time_it
+    def shared_bitonic_sort_chunked_parallel_merge(self, arr):
+        n = len(arr)
+        chunk_size = MAX_THREAD_PER_BLOCK
+        if chunk_size > n:
+            chunk_size = n
+        bdim = (chunk_size, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+    
+        shared_chunked_bitonic_sort = self.mod.get_function("shared_chunked_bitonic_sort")
+        merge_parallel_shared_kernel = self.mod.get_function("merge_parallel_kernel_shared")
+        merge_parallel_global_kernel = self.mod.get_function("merge_parallel_kernel_global")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+
+        #print(bdim, gdim)
+        # shared memory required per thread block is just 4 bytes per element in the chunk
+        shared_mem_size = chunk_size * arr.dtype.itemsize
+        shared_chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_mem_size)
+        
+        print("bitonic sorted array: ")
+        for idx, i in enumerate(arr_d.get()):
+            #if idx == MAX_THREAD_PER_BLOCK:
+            #    print("\n")
+            if idx % (MAX_THREAD_PER_BLOCK) == 0:
+                print(",", end="")
+            print(i, end=" ")
+        print("\n")
+
+        cur_chunk_size = chunk_size
+        new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+
+        while cur_chunk_size < n:
+            #print("merge")
+            num_threads_total = cur_chunk_size * 2
+            bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
+            gdim = (ceil(n / (2 * cur_chunk_size)), 1, 1)
+            shared_mem_size = 2 * cur_chunk_size * arr.dtype.itemsize
+
+            print(f"Launching kernel with bdim={bdim}, gdim={gdim}, shared_mem_size={shared_mem_size}")
+            #merge_parallel_shared_kernel(arr_d, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim, shared=shared_mem_size)
+            merge_parallel_global_kernel(arr_d, new_arr, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim)
+            """if shared_mem_size > MAX_SHARED_MEMORY_PER_BLOCK:
+                # Use global memory kernel
+                print(f"Launching global memory kernel with bdim={bdim}, gdim={gdim}")
+                merge_parallel_global_kernel(arr_d, new_arr, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim)
+            else:
+                # Use shared memory kernel
+                print(f"Launching shared memory kernel with bdim={bdim}, gdim={gdim}, shared_mem_size={shared_mem_size}")
+                merge_parallel_shared_kernel(arr_d, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim, shared=shared_mem_size)"""
+
+            driver.Context.synchronize()
+            arr_d, new_arr = new_arr, arr_d
+            if (shared_mem_size > MAX_SHARED_MEMORY_PER_BLOCK):
+                arr_d, new_arr = new_arr, arr_d
+            #assert np.array_equal(arr_d[:2*cur_chunk_size], sorted(arr_d[:2*cur_chunk_size])), "first chunk not sorted"
+            print("merge: ")
+            for idx, i in enumerate(arr_d.get()):
+                if idx % (2 * MAX_THREAD_PER_BLOCK) == 0:
+                    print(",", end="")
+                print(i, end=" ")
+            print("\n")
+            cur_chunk_size *= 2
+
+        print("\n\nfinal sorted array")
+        for idx, i in enumerate(arr_d.get()):
+            if idx == 1024:
+                print("\n")
+            print(i, end=" ")
+        print("\n")
+        return arr_d.get()
+
+    @timing.time_it
     def shared_chunked_odd_even_sort_with_naive_parallel_merge(self, arr):
         """
         Shared-memory optimized chunked odd even sort with a naive parallel merge.
@@ -655,6 +822,8 @@ class MergeSort:
             return self.bitonic_sort_chunked_naive_merge(arr)
         elif mode == "shared_bitonic_sort_chunked_naive_merge":
             return self.shared_bitonic_sort_chunked_naive_merge(arr)
+        elif mode == "shared_bitonic_sort_chunked_parallel_merge":
+            return self.shared_bitonic_sort_chunked_parallel_merge(arr)
         elif mode.startswith("optimized_parallel"):
             optimization_level = kwargs.get("level", 1)
             return self.optimized_parallel_sort(arr, optimization_level=optimization_level)
