@@ -381,7 +381,7 @@ class MergeSort:
                 __syncthreads();
 
                 // Merge the two subarrays back into arr_d using co_rank
-                int i = 0, j = 0, k = start;
+                int i = 0, j = 0;
                 while (i < left_size && j < right_size) {
                     int rank = co_rank(i + j, left_ptr, left_size, right_ptr, right_size);
                     if (rank < left_size && (j >= right_size || left_ptr[rank] <= right_ptr[j])) {
@@ -430,7 +430,7 @@ class MergeSort:
                 __syncthreads();
 
                 // Merge the two subarrays back into arr_d using co_rank
-                int i = 0, j = 0, k = start;
+                int i = 0, j = 0;
                 while (i < left_size && j < right_size) {
                     int rank = co_rank(i + j, left_ptr, left_size, right_ptr, right_size);
                     if (rank < left_size && (j >= right_size || left_ptr[rank] <= right_ptr[j])) {
