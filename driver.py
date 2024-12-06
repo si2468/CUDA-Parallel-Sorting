@@ -10,7 +10,7 @@ def main():
     array_powers = [4, 10, 12, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24]
     array_powers = [11, 21, 20, 22, 24]
     array_powers = [19, 20]
-    array_powers = [15]
+    array_powers = [28]
     array_sizes = [2 ** x for x in array_powers]
     modes = [
         "sequential", "odd_even_sort_entire", "chunked_odd_even_sort_with_naive_parallel_merge", 
@@ -18,7 +18,7 @@ def main():
         "chunked_bitonic_sort_naive_merge", "chunked_bitonic_sort_chunked_merge", 
         "shared_bitonic_sort_chunked_naive_merge", "shared_bitonic_sort_chunked_parallel_merge"
     ]
-    modes = modes[0:]
+    modes = [modes[4], modes[6]]
 
     for size in array_sizes:
         print(f"\nTesting array of size {size}:")
