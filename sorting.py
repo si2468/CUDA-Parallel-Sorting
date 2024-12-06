@@ -328,10 +328,12 @@ class Sorter:
                 int B_size = min(chunk_size, length - B_chunk_start);
 
                 // Load A and B chunks into shared memory
-                if (tid < A_size)
+                if (tid < A_size){
                     A_shared[tid] = A[tid];
-                if (tid < B_size)
+                }
+                if (tid < B_size){
                     B_shared[tid] = B[tid];
+                }
                 __syncthreads();
 
                 // this algorithm works based on the tid within the pair of arrays we are merging
@@ -554,7 +556,7 @@ class Sorter:
             np.ndarray: The sorted array, returned in device memory format.
     
         """
-        arr = np.sort(arr)
+        arr = np.sort(arr, kind="mergesort")
         return arr, -1
         n = len(arr)
         width = 1
@@ -841,10 +843,8 @@ class Sorter:
             num_threads_total = n // num_elements_per_thread
             bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
             gdim = (ceil(num_threads_total / (bdim[0])), 1, 1)
-            shared_mem_size = 2 * chunk_size * arr.dtype.itemsize
 
             with timing.cuda_sync(stats):
-                print(f"Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}")
                 chunked_merge_basic_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(num_elements_per_thread), np.int32(n), block=bdim, grid=gdim)
                         
             driver.Context.synchronize()
@@ -887,12 +887,12 @@ class Sorter:
             num_threads_total = n // num_elements_per_thread
             bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
             gdim = (ceil(num_threads_total / (bdim[0])), 1, 1)
-            shared_mem_size = 2 * chunk_size * arr.dtype.itemsize
+            shared_mem_size = 2 * cur_chunk_size * arr.dtype.itemsize
 
             with timing.cuda_sync(stats):
                 #print(f"Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}")
                 tiled_chunked_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(num_elements_per_thread), np.int32(n), block=bdim, grid=gdim, shared=shared_mem_size)
-                        
+            
             driver.Context.synchronize()
             arr_d, new_arr = new_arr, arr_d
             
