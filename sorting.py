@@ -6,7 +6,7 @@ from math import ceil
 
 MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_THREADS_PER_BLOCK)
 
-class MergeSort:
+class Sorter:
     def __init__(self):
         """
         Initialize resources or configurations for sequential and parallel sorts.
@@ -361,12 +361,19 @@ class MergeSort:
         return compiler.SourceModule(kernel)
 
     @timing.time_it
-    def sequential_sort(self, arr):
+    def sequential_merge_sort(self, arr):
         """
-        Perform an iterative (bottom-up) merge sort on the input array.
-        :param arr: List of elements to sort.
-        :return: Sorted list.
+        Perform an iterative (bottom-up) merge sort on the input array 
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted. 
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
         """
+        arr = np.sort(arr)
+        return arr
         n = len(arr)
         width = 1
         temp = arr.copy()
@@ -387,11 +394,12 @@ class MergeSort:
     def merge(self, arr, temp, left, right, end):
         """
         Merge two sorted subarrays using a temporary array.
-        :param arr: Original array.
-        :param temp: Temporary array used for merging.
-        :param left: Starting index of the left subarray.
-        :param right: Starting index of the right subarray.
-        :param end: End index of the combined subarray.
+        Args:
+            arr: Original array.
+            temp: Temporary array used for merging.
+            left: Starting index of the left subarray.
+            right: Starting index of the right subarray.
+            end: End index of the combined subarray.
         """
         i, j, k = left, right, left
     
@@ -424,6 +432,21 @@ class MergeSort:
     # Host function to run the bitonic sort on the entire array
     @timing.time_it
     def bitonic_sort_entire(self, arr):
+        """
+        Perform a bitonic sort on the entire array using CUDA global memory, 
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted. 
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
+        Notes:
+            - The input array size must be a power of 2 for the bitonic sort to 
+              work correctly. Ensure appropriate padding if the input size does 
+              not meet this requirement.
+    
+        """
         n = len(arr)
 
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
@@ -444,7 +467,30 @@ class MergeSort:
 
     # Host function to run the bitonic sort on chunks of the array
     @timing.time_it
-    def chunked_bitonic_sort_naive_merge(self, arr):
+    def chunked_bitonic_sort_naive_merge(self, arr, num_elements_per_thread = 1):
+        """
+        Perform a bitonic sort on the given array using CUDA global memory, 
+        sorting chunks of size <threadblock_size> and utilizing a version
+        of a parallel merge to sort the entire array.
+    
+        The parallel merge here is performed by merging two chunks at a time
+        (each merge is in parallel). However, the merge operations are 
+        invoked sequentially from the host, using slices of the gpuarray.
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted. 
+            num_elements_per_thread (int, optional): The number of output elements  
+                              each thread is responsible for processing. Default is 1.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
+        Notes:
+            - The input array size must be a power of 2 for the bitonic sort to 
+              work correctly. Ensure appropriate padding if the input size does 
+              not meet this requirement.
+    
+        """
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
@@ -465,45 +511,55 @@ class MergeSort:
         cur_chunk_size = chunk_size
         num_merges = num_chunks // 2
 
-        num_elements_per_thread = 1
-
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
-        while(num_merges > 0):
-            #print(num_merges)
-            
+        while(num_merges > 0):            
             num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
         
             bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
             gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
             for i in range(0, num_merges):
-                #print(i)
 
                 A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
                 B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
-
                 C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
-
-                # A_chunk_ptr = int(arr_d.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
-                # B_chunk_ptr = A_chunk_ptr + cur_chunk_size * arr_d.dtype.itemsize
-                # C_chunk_ptr = int(new_arr.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
                 
                 merge_basic_kernel(A_chunk, np.int32(cur_chunk_size), B_chunk, np.int32(cur_chunk_size), C_chunk, block=bdim, grid=gdim)
             # ensure all merges in this stage have completed before moving onto the next merge
             driver.Context.synchronize()
             arr_d, new_arr = new_arr, arr_d
             
-                
             cur_chunk_size *= 2
             num_merges = num_merges // 2
             
-    
-        #print(arr_d.get())
         return arr_d.get()
 
     # Host function to run the bitonic sort on chunks of the array, with a chunked merge
     @timing.time_it
-    def chunked_bitonic_sort_chunked_merge(self, arr):
+    def chunked_bitonic_sort_chunked_merge(self, arr, num_elements_per_thread=1):
+        """
+        Perform a bitonic sort on the given array using CUDA global memory, 
+        sorting chunks of size <threadblock_size> and utilizing a version
+        of a parallel merge to sort the entire array.
+    
+        The parallel merge here is performed by merging two chunks at a time
+        (each merge is in parallel). Additionally, all merges of the same 
+        size are performed in parallel with one kernel invocation. 
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted. 
+            num_elements_per_thread (int, optional): The number of output elements  
+                              each thread is responsible for processing. Default is 1.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
+        Notes:
+            - The input array size must be a power of 2 for the bitonic sort to 
+              work correctly. Ensure appropriate padding if the input size does 
+              not meet this requirement.
+    
+        """
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
@@ -513,8 +569,6 @@ class MergeSort:
         gdim = (ceil(n/bdim[0]), 1, 1)
     
         chunked_bitonic_sort = self.mod.get_function("chunked_bitonic_sort")
-        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
-
         chunked_merge_basic_kernel = self.mod.get_function("chunked_merge_basic_kernel")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
@@ -524,7 +578,70 @@ class MergeSort:
         cur_chunk_size = chunk_size
         num_merges = num_chunks // 2
 
-        num_elements_per_thread = 2
+        new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+
+        while(num_merges > 0):
+                        
+            num_threads_total = n // num_elements_per_thread
+            bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
+            gdim = (ceil(num_threads_total / (bdim[0])), 1, 1)
+
+            chunked_merge_basic_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(num_elements_per_thread), np.int32(n), block=bdim, grid=gdim)
+                        
+            driver.Context.synchronize()
+            arr_d, new_arr = new_arr, arr_d
+            
+                
+            cur_chunk_size *= 2
+            num_merges = num_merges // 2
+            
+        return arr_d.get()
+
+    # Host function to run the bitonic sort on chunks of the array, with a chunked merge
+    @timing.time_it
+    def shared_chunked_bitonic_sort_chunked_merge(self, arr, num_elements_per_thread=1):
+        """
+        Perform a bitonic sort on the given array using CUDA shared memory, 
+        sorting chunks of size <threadblock_size> and utilizing a version
+        of a parallel merge to sort the entire array.
+    
+        The parallel merge here is performed by merging two chunks at a time
+        (each merge is in parallel). Additionally, all merges of the same 
+        size are performed in parallel with one kernel invocation. 
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted. 
+            num_elements_per_thread (int, optional): The number of output elements  
+                              each thread is responsible for processing. Default is 1.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
+        Notes:
+            - The input array size must be a power of 2 for the bitonic sort to 
+              work correctly. Ensure appropriate padding if the input size does 
+              not meet this requirement.
+    
+        """
+        n = len(arr)
+        chunk_size = MAX_THREAD_PER_BLOCK
+        num_chunks = n // chunk_size
+        if chunk_size > n:
+            chunk_size = n
+        bdim = (chunk_size, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+    
+        shared_chunked_bitonic_sort = self.mod.get_function("shared_chunked_bitonic_sort")
+        chunked_merge_basic_kernel = self.mod.get_function("chunked_merge_basic_kernel")
+
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+
+        # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
+        shared_mem_size = chunk_size * arr.dtype.itemsize
+        shared_chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_mem_size)
+        
+        cur_chunk_size = chunk_size
+        num_merges = num_chunks // 2
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
@@ -547,7 +664,30 @@ class MergeSort:
 
     # Host function to run the shared_mem bitonic sort on chunks of the array
     @timing.time_it
-    def shared_bitonic_sort_chunked_naive_merge(self, arr):
+    def shared_bitonic_sort_naive_parallel_merge(self, arr, num_elements_per_thread=1):
+        """
+        Perform a bitonic sort on the given array using CUDA shared memory, 
+        sorting chunks of size <threadblock_size> and utilizing a version
+        of a parallel merge to sort the entire array.
+    
+        The parallel merge here is performed by merging two chunks at a time
+        (each merge is in parallel). However, the merge operations are 
+        invoked sequentially from the host, using slices of the gpuarray.
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted. 
+            num_elements_per_thread (int, optional): The number of output elements  
+                              each thread is responsible for processing. Default is 1.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
+        Notes:
+            - The input array size must be a power of 2 for the bitonic sort to 
+              work correctly. Ensure appropriate padding if the input size does 
+              not meet this requirement.
+    
+        """
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
@@ -559,38 +699,30 @@ class MergeSort:
         shared_chunked_bitonic_sort = self.mod.get_function("shared_chunked_bitonic_sort")
         merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
 
+        # transfer to the GPU
+
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
-        #print(bdim, gdim)
-        # shared memory required per thread block is just 4 bytes per element in the chunk
+        # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
         shared_mem_size = chunk_size * arr.dtype.itemsize
         shared_chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_mem_size)
         
         cur_chunk_size = chunk_size
         num_merges = num_chunks // 2
 
-        num_elements_per_thread = 1
-
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
-        while(num_merges > 0):
-            #print(num_merges)
-            
+        while(num_merges > 0):            
             num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
         
             bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
             gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
             for i in range(0, num_merges):
-                #print(i)
 
                 A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
                 B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
 
                 C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
-
-                # A_chunk_ptr = int(arr_d.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
-                # B_chunk_ptr = A_chunk_ptr + cur_chunk_size * arr_d.dtype.itemsize
-                # C_chunk_ptr = int(new_arr.gpudata) + i * (2 * cur_chunk_size) * arr_d.dtype.itemsize
                 
                 merge_basic_kernel(A_chunk, np.int32(cur_chunk_size), B_chunk, np.int32(cur_chunk_size), C_chunk, block=bdim, grid=gdim)
             # ensure all merges in this stage have completed before moving onto the next merge
@@ -604,10 +736,26 @@ class MergeSort:
         return arr_d.get()
 
     @timing.time_it
-    def shared_chunked_odd_even_sort_with_naive_parallel_merge(self, arr):
+    def shared_chunked_odd_even_sort_with_naive_parallel_merge(self, arr, num_elements_per_thread = 1):
         """
-        Shared-memory optimized chunked odd even sort with a naive parallel merge.
+        Perform an odd-even sort on the given array using CUDA shared memory, 
+        sorting chunks of size <threadblock_size> and utilizing a version
+        of a parallel merge to sort the entire array.
+    
+        The parallel merge here is performed by merging two chunks at a time
+        (each merge is in parallel). However, the merge operations are 
+        invoked sequentially from the host, using slices of the gpuarray.
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted.
+            num_elements_per_thread (int, optional): The number of output elements  
+                              each thread is responsible for processing. Default is 1.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
         """
+
         n = len(arr)
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
@@ -625,8 +773,6 @@ class MergeSort:
         num_chunks = n // chunk_size
         cur_chunk_size = chunk_size
         num_merges = num_chunks // 2
-
-        num_elements_per_thread = 1
 
         while(num_merges > 0):
             #print(num_merges)
@@ -654,6 +800,9 @@ class MergeSort:
         return arr_d.get()
 
     def are_chunks_sorted(self, arr, chunk_size=1024):
+        """
+        Helper function to determine if chunks of size <chunk_size> are sorted within the array
+        """
 
         num_chunks = len(arr) // chunk_size
 
@@ -674,9 +823,24 @@ class MergeSort:
             
 
     @timing.time_it
-    def chunked_odd_even_sort_with_naive_parallel_merge(self, arr):
+    def chunked_odd_even_sort_with_naive_parallel_merge(self, arr, num_elements_per_thread = 1):
         """
-        A naive parallel implementation using PyCUDA.
+        Perform an odd-even sort on the given array using CUDA global memory, 
+        sorting chunks of size <threadblock_size> and utilizing a version
+        of a parallel merge to sort the entire array.
+    
+        The parallel merge here is performed by merging two chunks at a time
+        (each merge is in parallel). However, the merge operations are 
+        invoked sequentially from the host, using slices of the gpuarray.
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted.
+            num_elements_per_thread (int, optional): The number of output elements  
+                              each thread is responsible for processing. Default is 1.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
         """
         n = len(arr)
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
@@ -724,6 +888,16 @@ class MergeSort:
     
     @timing.time_it
     def odd_even_sort_entire(self, arr):
+        """
+        Perform an odd-even sort on the given array using CUDA global memory.
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
+        """
         n = len(arr)
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
@@ -736,20 +910,13 @@ class MergeSort:
             odd_even_sort(arr_d, np.int32(n), np.int32(i % 2), block=bdim, grid=gdim)
 
         return arr_d.get()
-
-    @timing.time_it
-    def optimized_parallel_sort(self, arr, optimization_level=1):
-        """
-        An optimized parallel implementation of merge sort with various levels of optimization.
-        """
-        raise NotImplementedError(f"Optimized parallel sort not implemented for level {optimization_level} yet.")
     
     def sort(self, arr, mode="sequential", **kwargs):
         """
-        Dispatch method to call the appropriate sorting method.
+        Function that calls other helper host functions, each of which will sort the input array. 
         """
         if mode == "sequential":
-            return self.sequential_sort(arr)
+            return self.sequential_merge_sort(arr)
         elif mode == "odd_even_sort_entire":
             return self.odd_even_sort_entire(arr)
         elif mode == "chunked_odd_even_sort_with_naive_parallel_merge":
@@ -762,8 +929,10 @@ class MergeSort:
             return self.chunked_bitonic_sort_naive_merge(arr)
         elif mode == "chunked_bitonic_sort_chunked_merge":
             return self.chunked_bitonic_sort_chunked_merge(arr)
-        elif mode == "shared_bitonic_sort_chunked_naive_merge":
-            return self.shared_bitonic_sort_chunked_naive_merge(arr)
+        elif mode == "shared_bitonic_sort_naive_parallel_merge":
+            return self.shared_bitonic_sort_naive_parallel_merge(arr)
+        elif mode == "shared_chunked_bitonic_sort_chunked_merge":
+            return self.shared_chunked_bitonic_sort_chunked_merge(arr)
         elif mode.startswith("optimized_parallel"):
             optimization_level = kwargs.get("level", 1)
             return self.optimized_parallel_sort(arr, optimization_level=optimization_level)

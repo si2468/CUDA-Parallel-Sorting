@@ -1,9 +1,9 @@
 import numpy as np
-from mergesort import MergeSort  # Ensure your MergeSort class is saved as merge_sort.py
+from sorting import Sorter
 
 def main():
-    # Initialize the MergeSort object
-    sorter = MergeSort()
+    # Initialize the Sorter object
+    sorter = Sorter()
 
     # Generate random arrays of various sizes
     array_powers = [4, 6, 8, 10, 12, 14, 16, 18, 20]
@@ -12,8 +12,8 @@ def main():
     array_powers = [19, 20]
     array_powers = [24]
     array_sizes = [2 ** x for x in array_powers]
-    modes = ["sequential", "odd_even_sort_entire", "chunked_odd_even_sort_with_naive_parallel_merge", "shared_chunked_odd_even_sort_with_naive_parallel_merge", "bitonic_sort_entire", "chunked_bitonic_sort_naive_merge", "chunked_bitonic_sort_chunked_merge", "shared_bitonic_sort_chunked_naive_merge"]
-    modes = modes[6:7]
+    modes = ["sequential", "odd_even_sort_entire", "chunked_odd_even_sort_with_naive_parallel_merge", "shared_chunked_odd_even_sort_with_naive_parallel_merge", "bitonic_sort_entire", "chunked_bitonic_sort_naive_merge", "chunked_bitonic_sort_chunked_merge", "shared_bitonic_sort_naive_parallel_merge", "shared_chunked_bitonic_sort_chunked_merge"]
+    modes = [modes[0]] + [modes[-3]] + [modes[-1]]
 
     for size in array_sizes:
         print(f"\nTesting array of size {size}:")
