@@ -13,12 +13,13 @@ def main():
     array_powers = [24]
     array_sizes = [2 ** x for x in array_powers]
     modes = [
-        "sequential", "chunked_odd_even_sort_with_naive_parallel_merge", "shared_chunked_odd_even_sort_with_naive_parallel_merge", 
-        "bitonic_sort_entire", "chunked_bitonic_sort_naive_merge", "chunked_bitonic_sort_chunked_merge", 
+        "sequential", "odd_even_sort_entire", "chunked_odd_even_sort_with_naive_parallel_merge", 
+        "shared_chunked_odd_even_sort_with_naive_parallel_merge", "bitonic_sort_entire", 
+        "chunked_bitonic_sort_naive_merge", "chunked_bitonic_sort_chunked_merge", 
         "shared_bitonic_sort_naive_parallel_merge", "shared_chunked_bitonic_sort_chunked_merge", 
-        "chunked_bitonic_sort_tiled_merge", "odd_even_sort_entire"
+        "chunked_bitonic_sort_tiled_merge"
     ]
-    modes = modes[7:9]
+    modes = modes[8:]
 
     for size in array_sizes:
         print(f"\nTesting array of size {size}:")

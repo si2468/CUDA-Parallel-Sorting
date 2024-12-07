@@ -1,115 +1,3 @@
-__global__ void naive_odd_even_sort(int32_t* arr, int n, int parity) {
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx < n - 1 && idx % 2 == parity % 2) {
-        if (arr[idx] > arr[idx + 1]) {
-            int tmp = arr[idx];
-            arr[idx] = arr[idx + 1];
-            arr[idx + 1] = tmp;
-        }
-    }
-}
-
-__global__ void chunked_odd_even_sort(int32_t* a, int n) {
-    int tid = threadIdx.x;  // Thread index within block
-    int blockStart = blockIdx.x * blockDim.x;  // Start index of the chunk for this block
-    int blockSize = blockDim.x;  // Number of elements in the chunk
-    
-    // Ensure we don't access beyond the array bounds
-    if (blockStart + tid >= n) return;
-    
-    // Shared memory to store the "done" flag for the block
-    __shared__ bool done;
-    
-    do {
-        // Initialize done flag to true for each iteration
-        __syncthreads();
-        if (tid == 0) done = true;
-        __syncthreads();  // all threads should know about done variable
-        
-        // Even phase
-        if (tid % 2 == 0 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
-            if (a[blockStart + tid] > a[blockStart + tid + 1]) {
-                // Swap elements
-                int temp = a[blockStart + tid];
-                a[blockStart + tid] = a[blockStart + tid + 1];
-                a[blockStart + tid + 1] = temp;
-                done = false;
-            }
-        }
-        __syncthreads();  // Synchronize threads within the block
-        
-        // Odd phase
-        if (tid % 2 == 1 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
-            if (a[blockStart + tid] > a[blockStart + tid + 1]) {
-                // Swap elements
-                int temp = a[blockStart + tid];
-                a[blockStart + tid] = a[blockStart + tid + 1];
-                a[blockStart + tid + 1] = temp;
-                done = false;
-            }
-        }
-        __syncthreads();  // Synchronize threads within the block
-        
-    } while (!done);  // Repeat until the chunk is sorted
-}
-
-__global__ void shared_chunked_odd_even_sort(int32_t* a, int n) {
-    int tid = threadIdx.x;  // Thread index within block
-    int blockStart = blockIdx.x * blockDim.x;  // Start index of the chunk for this block
-    int blockSize = blockDim.x;  // Number of elements in the chunk
-    int globalIndex = blockStart  + tid;
-    
-    // Ensure we don't access beyond the array bounds
-    if (globalIndex >= n) return;
-
-    // tiled shared memory approach
-    extern __shared__ int sm[];
-    if (globalIndex < n) {
-        sm[tid] = a[globalIndex];
-    }
-    __syncthreads();
-    
-    // Shared memory to store the "done" flag for the block
-    __shared__ bool done;
-    
-    do {
-        __syncthreads();
-        // Initialize done flag to true for each iteration
-        if (tid == 0) done = true;
-        __syncthreads();  // all threads should know about done variable
-        
-        // Even phase
-        if (tid % 2 == 0 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
-            if (sm[tid] > sm[tid + 1]) {
-                // Swap elements
-                int temp = sm[tid];
-                sm[tid] = sm[tid + 1];
-                sm[tid + 1] = temp;
-                done = false;
-            }
-        }
-        __syncthreads();  // Synchronize threads within the block
-        
-        // Odd phase
-        if (tid % 2 == 1 && tid + 1 < blockSize && blockStart + tid + 1 < n) {
-            if (sm[tid] > sm[tid + 1]) {
-                // Swap elements
-                int temp = sm[tid];
-                sm[tid] = sm[tid + 1];
-                sm[tid + 1] = temp;
-                done = false;
-            }
-        }
-        __syncthreads();  // Synchronize threads within the block
-        
-    } while (!done);  // Repeat until the chunk is sorted
-
-    if (globalIndex < n) {
-        a[globalIndex] = sm[tid];
-    }
-    
-}
-
 // function to get the input range that each thread needs to look at
 __device__ int co_rank(int k, int* A, int m, int* B, int n){
     int i = k < m ? k : m; // i = min(k, m)
@@ -170,7 +58,6 @@ __device__ void merge_sequential(int* A, int m, int* B, int n, int* C) {
     }
     
 }
-
 __global__ void merge_basic_kernel(int* A, int m, int* B, int n, int* C) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
     int elementsPerThread = (m + n) / (blockDim.x * gridDim.x); // number of input elements divided by number of threads
@@ -197,20 +84,6 @@ __global__ void merge_basic_kernel(int* A, int m, int* B, int n, int* C) {
     merge_sequential(&A[i_curr], i_next - i_curr, &B[j_curr], j_next - j_curr, &C[k_curr]);
 }
 
-__device__ void bitonic_compare_and_swap(int* arr, int i, int j, bool ascending) {
-    // Ascending direction
-    if (ascending && arr[i] > arr[j]) {
-        int temp = arr[i];
-        arr[i] = arr[j];
-        arr[j] = temp;
-    }
-    // Descending direction
-    else if (!ascending && arr[i] < arr[j]) {
-        int temp = arr[i];
-        arr[i] = arr[j];
-        arr[j] = temp;
-    }
-}
 
 // smallest chunk_size will be 1024
 __global__ void chunked_merge_basic_kernel(int* arr, int* C, int chunk_size, int elementsPerThread, int length) {
@@ -345,69 +218,6 @@ __global__ void tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_si
     }
 }
 
-__global__ void bitonic_sort_entire_kernel(int* arr, int stage, int stride) {            
-    int curr_index = threadIdx.x + blockDim.x * blockIdx.x;
-    int other_index = curr_index ^ stride;  // XOR to find paired index with wrapping around
-
-    if (other_index > curr_index) {
-        // Determine the sorting direction based on the current stage
-        bool ascending = (curr_index & stage) == 0;
-
-        // Bitonic swap depending on direction
-        bitonic_compare_and_swap(arr, curr_index, other_index, ascending);
-    }
-}
-
-__global__ void chunked_bitonic_sort(int* arr, int n) {
-    int tid = threadIdx.x;
-    int chunk_size = blockDim.x;
-    int chunk_start = blockIdx.x * chunk_size;
-    int curr_index = chunk_start + tid;
-
-    // Bitonic sort in global memory
-    for (int size = 2; size <= chunk_size; size = size * 2) {
-        for (int stride = size / 2; stride > 0; stride = stride / 2) {
-            int other_index = curr_index ^ stride;  // Find other index using XOR trick to wrap around
-
-            // Ensure other index is within bounds of the chunk
-            if (other_index > curr_index) {  
-                bool ascending = (tid & size) == 0;
-                // Compare and swap based on ascending or descending order
-                bitonic_compare_and_swap(arr, curr_index, other_index, ascending);
-            }
-            __syncthreads();  // Synchronize threads after each stride
-        }
-    }
-}
-
-__global__ void shared_chunked_bitonic_sort(int* arr, int n) {
-    int tid = threadIdx.x;
-    int chunk_size = blockDim.x;
-    int chunk_start = blockIdx.x * chunk_size;
-    int curr_index = chunk_start + tid;
-
-    // tiling shared memory approach
-    extern __shared__ int sm[];
-    if (curr_index < n) {
-        sm[tid] = arr[curr_index];
-    }
-    __syncthreads();
-    // Shared memory bitonic sort
-    for (int size = 2; size <= blockDim.x; size = size * 2) {
-        for (int stride = size / 2; stride > 0; stride = stride / 2) {
-            int other_index = tid ^ stride; 
-            if (other_index > tid) {  
-                bool ascending = ((size & tid) == 0);
-                bitonic_compare_and_swap(sm, tid, other_index, ascending);
-            }
-            __syncthreads();
-        }
-    }
-    if (curr_index < n) {
-        arr[curr_index] = sm[tid];
-    }
-}
-
 __global__ void merge_parallel_kernel_shared(int *arr_d, int n, int cur_chunk_size) {
     extern __shared__ int shared_mem[];
     int tid = threadIdx.x;
@@ -458,7 +268,6 @@ __global__ void merge_parallel_kernel_shared(int *arr_d, int n, int cur_chunk_si
         j++;
     }
 }
-
 __global__ void merge_parallel_kernel_global(int *arr_d, int *temp_d, int n, int cur_chunk_size) {
     int tid = threadIdx.x;
     int bid = blockIdx.x;

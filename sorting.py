@@ -11,13 +11,25 @@ MAX_SHARED_MEMORY_PER_BLOCK = tools.get_default_device().get_attribute(driver.de
 class Sorter:
     def __init__(self):
         """
-        Initialize resources or configurations for sequential and parallel sorts.
+        Initialize kernels for Merge.
         """
-        self.version = "base"
-        self.mod = self.load_module()
+        # compile the modules for all the kernels needed
+        self.mod_merge = self.load_merge()
+        self.mod_odd_even = self.load_odd_even_sort()
+        self.mod_bitonic = self.load_bitonic_sort()
 
-    def load_module(self):
-        with open("kernel.cu", "r") as f:
+    def load_merge(self):
+        with open("merge.cu", "r") as f:
+            kernel = f.read()
+        return compiler.SourceModule(kernel)
+
+    def load_odd_even_sort(self):
+        with open("odd_even_sort.cu", "r") as f:
+            kernel = f.read()
+        return compiler.SourceModule(kernel)
+        
+    def load_bitonic_sort(self):
+        with open("bitonic_sort.cu", "r") as f:
             kernel = f.read()
         return compiler.SourceModule(kernel)
 
@@ -114,7 +126,7 @@ class Sorter:
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
         
-        bitonic_sort_entire_kernel = self.mod.get_function("bitonic_sort_entire_kernel")
+        bitonic_sort_entire_kernel = self.mod_bitonic.get_function("bitonic_sort_entire_kernel")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
     
@@ -163,8 +175,8 @@ class Sorter:
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
-        chunked_bitonic_sort = self.mod.get_function("chunked_bitonic_sort")
-        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
+        chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
+        merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
@@ -235,8 +247,8 @@ class Sorter:
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
-        chunked_bitonic_sort = self.mod.get_function("chunked_bitonic_sort")
-        chunked_merge_basic_kernel = self.mod.get_function("chunked_merge_basic_kernel")
+        chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
+        chunked_merge_basic_kernel = self.mod_merge.get_function("chunked_merge_basic_kernel")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
@@ -300,8 +312,8 @@ class Sorter:
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
-        shared_chunked_bitonic_sort = self.mod.get_function("shared_chunked_bitonic_sort")
-        chunked_merge_basic_kernel = self.mod.get_function("chunked_merge_basic_kernel")
+        shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
+        chunked_merge_basic_kernel = self.mod_merge.get_function("chunked_merge_basic_kernel")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
@@ -367,8 +379,8 @@ class Sorter:
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
-        chunked_bitonic_sort = self.mod.get_function("chunked_bitonic_sort")
-        tiled_merge_kernel = self.mod.get_function("tiled_merge_kernel")
+        chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
+        tiled_merge_kernel = self.mod_merge.get_function("tiled_merge_kernel")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
@@ -438,8 +450,8 @@ class Sorter:
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
-        shared_chunked_bitonic_sort = self.mod.get_function("shared_chunked_bitonic_sort")
-        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
+        shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
+        merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
 
         # transfer to the GPU
 
@@ -489,9 +501,9 @@ class Sorter:
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
-        shared_chunked_bitonic_sort = self.mod.get_function("shared_chunked_bitonic_sort")
-        merge_parallel_shared_kernel = self.mod.get_function("merge_parallel_kernel_shared")
-        merge_parallel_global_kernel = self.mod.get_function("merge_parallel_kernel_global")
+        shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
+        merge_parallel_shared_kernel = self.mod_merge.get_function("merge_parallel_kernel_shared")
+        merge_parallel_global_kernel = self.mod_merge.get_function("merge_parallel_kernel_global")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
@@ -550,8 +562,8 @@ class Sorter:
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
 
-        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
-        shared_chunked_odd_even_sort = self.mod.get_function("shared_chunked_odd_even_sort")
+        merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
+        shared_chunked_odd_even_sort = self.mod_odd_even.get_function("shared_chunked_odd_even_sort")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
         shared_memory_size = bdim[0] * arr.dtype.itemsize
@@ -639,8 +651,8 @@ class Sorter:
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
 
-        merge_basic_kernel = self.mod.get_function("merge_basic_kernel")
-        chunked_odd_even_sort = self.mod.get_function("chunked_odd_even_sort")
+        merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
+        chunked_odd_even_sort = self.mod_odd_even.get_function("chunked_odd_even_sort")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
         with timing.cuda_sync(stats):
@@ -700,7 +712,7 @@ class Sorter:
         gdim = (ceil(n/bdim[0]), 1, 1)
 
         with timing.cuda_sync(stats):
-            odd_even_sort = self.mod.get_function("naive_odd_even_sort")
+            odd_even_sort = self.mod_odd_even.get_function("naive_odd_even_sort")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
