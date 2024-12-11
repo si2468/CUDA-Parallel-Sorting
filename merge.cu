@@ -213,7 +213,7 @@ __global__ void tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_si
         counter++;
         C_completed += tile_size;
         A_consumed += co_rank(tile_size, A_s, tile_size, B_s, tile_size);
-        B_consumed += C_completed - A_consumed;
+        B_consumed = C_completed - A_consumed;
         __syncthreads();
     }
 }
@@ -285,7 +285,7 @@ __global__ void chunked_tiled_merge_kernel(int* arr, int* C, int chunk_size, int
         counter++;
         C_completed += tile_size;
         A_consumed += co_rank(tile_size, A_s, tile_size, B_s, tile_size);
-        B_consumed += C_completed - A_consumed;
+        B_consumed = C_completed - A_consumed;
         __syncthreads();
     }
 }
