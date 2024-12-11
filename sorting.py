@@ -870,7 +870,7 @@ class Sorter:
         gdim = (ceil(n/bdim[0]), 1, 1)
 
         with timing.cuda_sync(stats):
-            odd_even_sort = self.mod_odd_even.get_function("naive_odd_even_sort")
+            odd_even_sort = self.mod_odd_even.get_function("odd_even_sort_entire")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
