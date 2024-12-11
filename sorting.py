@@ -136,7 +136,7 @@ class Sorter:
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
         
-        bitonic_sort_entire_kernel = self.mod_bitonic.get_function("bitonic_sort_entire")
+        bitonic_sort_entire = self.mod_bitonic.get_function("bitonic_sort_entire")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
     
