@@ -12,7 +12,7 @@ __device__ void bitonic_compare_and_swap(int* arr, int i, int j, bool ascending)
         arr[j] = temp;
     }
 }
-__global__ void bitonic_sort_entire_kernel(int* arr, int stage, int stride) {            
+__global__ void bitonic_sort_entire(int* arr, int stage, int stride) {            
     int curr_index = threadIdx.x + blockDim.x * blockIdx.x;
     int other_index = curr_index ^ stride;  // XOR to find paired index with wrapping around
 

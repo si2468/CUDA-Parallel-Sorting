@@ -136,7 +136,7 @@ class Sorter:
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
         
-        bitonic_sort_entire_kernel = self.mod_bitonic.get_function("bitonic_sort_entire_kernel")
+        bitonic_sort_entire_kernel = self.mod_bitonic.get_function("bitonic_sort_entire")
 
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
     
@@ -145,7 +145,7 @@ class Sorter:
             stride = stage // 2
             while stride > 0:
                 with timing.cuda_sync(stats):
-                    bitonic_sort_entire_kernel(arr_d, np.int32(stage), np.int32(stride), block=bdim, grid=gdim)
+                    bitonic_sort_entire(arr_d, np.int32(stage), np.int32(stride), block=bdim, grid=gdim)
                 stride = stride // 2
             stage *= 2
         return arr_d.get(), stats['elapsed']
