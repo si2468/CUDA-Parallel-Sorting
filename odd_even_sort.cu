@@ -1,4 +1,4 @@
-__global__ void naive_odd_even_sort(int32_t* arr, int n, int parity) {
+__global__ void odd_even_sort_entire(int32_t* arr, int n, int parity) {
             int idx = blockIdx.x * blockDim.x + threadIdx.x;
             if (idx < n - 1 && idx % 2 == parity % 2) {
                 if (arr[idx] > arr[idx + 1]) {
