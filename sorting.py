@@ -24,7 +24,7 @@ class Sorter:
         """
         try:
             # Pop the context and reset the device
-            self.context.detach()
+            self.context.pop()
         except Exception as e:
             print(f"Error during CUDA reset: {e}")
 
