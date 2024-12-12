@@ -10,7 +10,7 @@ def main():
     array_powers = [11, 21, 20, 22, 24]
     array_powers = [19, 20]
     array_powers = [14]
-    array_powers = [28]
+    array_powers = [20]
     array_sizes = [2 ** x for x in array_powers]
     modes = [
         "sequential", 
@@ -34,6 +34,10 @@ def main():
         "chunked_bitonic_sort_chunked_tiled_merge",
     ]"""
 
+    overall_runtime = {}
+    device_runtime = {}
+    iters = 10
+
     for size in array_sizes:
         print(f"\nTesting array of size {size}:")
 
@@ -45,23 +49,34 @@ def main():
             # Sort using mode
             print(f"\nTesting Mode {mode}\n")
 
-            # create new sorter with new context
-            sorter = Sorter()
+            overall_runtimes = []
+            device_runtimes = []
 
-            (sorted_array, cuda_time), time_time = sorter.sort(random_array, mode=mode)
+            for _ in range(iters):
+                # create new sorter with new context
+                sorter = Sorter()
 
-            # Verify correctness
-            if np.array_equal(sorted_array, sorted(random_array)):
-                print(f"Test Passed for size {size} mode {mode}.")
-            else:
-                print(f"Test Failed for size {size} mode {mode}.")
-                print(f"Original Array (first 10 elements): {random_array[:10]} ...")
-                print(f"Sorted Array (first 10 elements): {sorted_array[:10]} ...")
-                assert False
-            print(f"overall runtime: {time_time}\ndevice time: {cuda_time}")
+                (sorted_array, cuda_time), time_time = sorter.sort(random_array, mode=mode)
+                device_runtimes.append(cuda_time)
+                overall_runtimes.append(time_time)
 
-            # delete sorter to reset GPU between tests
-            del sorter
+                # Verify correctness
+                if not np.array_equal(sorted_array, sorted(random_array)):
+                    print(f"Test Failed for size {size} mode {mode}.")
+                    print(f"Original Array (first 10 elements): {random_array[:10]} ...")
+                    print(f"Sorted Array (first 10 elements): {sorted_array[:10]} ...")
+                    assert False
+                #else:
+                #   print(f"Test Passed for size {size} mode {mode}.")
+                #   print(f"overall runtime: {time_time}\ndevice time: {cuda_time}")
+
+                # delete sorter to reset GPU between tests
+                del sorter
+
+            overall_runtime[mode] = np.mean(overall_runtimes)
+            device_runtime[mode] = np.mean(device_runtimes)
+            print(f"Average overall runtime: {overall_runtime[mode]}")
+            print(f"Average device runtime: {device_runtime[mode]}")
 
 if __name__ == "__main__":
     main()
