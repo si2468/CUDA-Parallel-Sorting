@@ -105,7 +105,7 @@ def main():
     save_stats(dict_stats, timestr)
 
 def save_stats(dict_stats, timestr):
-    with open(f"{timestr}_stats.json", "w") as f:
+    with open(f"stats/{timestr}.json", "w") as f:
         json.dump(dict_stats, f)
 
 def read_stats(file_name):
