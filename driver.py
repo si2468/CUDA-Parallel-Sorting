@@ -92,7 +92,7 @@ def main():
             device_times.append(avg_device_time)
         
     for idx in range(len(test_modes)):
-        print(f"{test_modes[idx]} at power {powers[idx]}: overall: {overall_times[idx]}, device: {device_times[idx]}")
+        print(f"power {powers[idx]}, {test_modes[idx]}:\n\toverall: {overall_times[idx]}, device: {device_times[idx]}")
 
     dict_stats = {
         "mode": test_modes,
