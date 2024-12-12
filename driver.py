@@ -1,5 +1,6 @@
 import numpy as np
 from sorting import Sorter
+import time
 import json
 
 def main():
@@ -13,6 +14,7 @@ def main():
     array_powers = [14]
     array_powers = [20]
     array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
+    array_powers = [10,11,12]
     modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -39,7 +41,7 @@ def main():
     powers = []
     overall_times = []
     device_times = []
-    iters = 10
+    iters = 1
 
     for power in array_powers:
         size = 2 ** power
@@ -101,7 +103,8 @@ def main():
     save_stats(dict_stats)
 
 def save_stats(dict_stats):
-    with open("stats.json", "w") as f:
+    timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
+    with open(f"{timestr}_stats.json", "w") as f:
         json.dump(dict_stats, f)
 
 def read_stats(file_name):
