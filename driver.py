@@ -1,5 +1,6 @@
 import numpy as np
 from sorting import Sorter
+import json
 
 def main():
     # Initialize the Sorter object
@@ -11,7 +12,7 @@ def main():
     array_powers = [19, 20]
     array_powers = [14]
     array_powers = [20]
-    array_sizes = [2 ** x for x in array_powers]
+    array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
     modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -28,18 +29,21 @@ def main():
         "chunked_bitonic_sort_flattened_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
     ]
-    modes = modes[12:]
+    #modes = modes[12:]
     """modes = [
         "chunked_bitonic_sort_chunked_merge", 
         "chunked_bitonic_sort_chunked_tiled_merge",
     ]"""
 
-    overall_runtime = {}
-    device_runtime = {}
+    test_modes = []
+    powers = []
+    overall_times = []
+    device_times = []
     iters = 10
 
-    for size in array_sizes:
-        print(f"\nTesting array of size {size}:")
+    for power in array_powers:
+        size = 2 ** power
+        print(f"\nTesting array of power {power}:")
 
         # Generate a random array of integers
         random_array = np.random.randint(0, 1000, size=size).astype(np.int32)
@@ -49,16 +53,16 @@ def main():
             # Sort using mode
             print(f"\nTesting Mode {mode}\n")
 
-            overall_runtimes = []
-            device_runtimes = []
+            overall_iter_runtimes = []
+            device_iter_runtimes = []
 
             for _ in range(iters):
                 # create new sorter with new context
                 sorter = Sorter()
 
                 (sorted_array, cuda_time), time_time = sorter.sort(random_array, mode=mode)
-                device_runtimes.append(cuda_time)
-                overall_runtimes.append(time_time)
+                device_iter_runtimes.append(cuda_time)
+                overall_iter_runtimes.append(time_time)
 
                 # Verify correctness
                 if not np.array_equal(sorted_array, sorted(random_array)):
@@ -73,10 +77,35 @@ def main():
                 # delete sorter to reset GPU between tests
                 del sorter
 
-            overall_runtime[mode] = np.mean(overall_runtimes)
-            device_runtime[mode] = np.mean(device_runtimes)
-            print(f"Average overall runtime: {overall_runtime[mode]}")
-            print(f"Average device runtime: {device_runtime[mode]}")
+            avg_overall_time = np.mean(overall_iter_runtimes)
+            avg_device_time = np.mean(device_iter_runtimes)
+
+            #print(f"Average overall runtime: {avg_overall_time}")
+            #print(f"Average device runtime: {avg_device_time}")
+
+            test_modes.append(mode)
+            powers.append(power)
+            overall_times.append(avg_overall_time)
+            device_times.append(avg_device_time)
+        
+    for idx in range(len(test_modes)):
+        print(f"{test_modes[idx]} at power {powers[idx]}: overall: {overall_times[idx]}, device: {device_times[idx]}")
+
+    dict_stats = {
+        "mode": test_modes,
+        "power": powers,
+        "overall_time": overall_times,
+        "device_time": device_times,
+    }
+
+    save_stats(dict_stats)
+
+def save_stats(dict_stats):
+    with open("stats.json", "w") as f:
+        json.dump(dict_stats, f)
+
+def read_stats(file_name):
+    return json.load(open(file_name))
 
 if __name__ == "__main__":
     main()
