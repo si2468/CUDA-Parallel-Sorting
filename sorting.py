@@ -6,7 +6,7 @@ from math import ceil
 
 MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_THREADS_PER_BLOCK)
 MAX_SHARED_MEMORY_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_SHARED_MEMORY_PER_BLOCK)
-MAX_THREAD_PER_BLOCK = 4
+#MAX_THREAD_PER_BLOCK = 8
 
 class Sorter:
     def __init__(self):
@@ -436,7 +436,7 @@ class Sorter:
     
         The tiled merge here is performed by merging two chunks at a time
         (each merge is in parallel). Additionally, all merges of the same 
-        size are performed in parallel with one kernel invocation. 
+        size are performed in parallel with one kernel invocation using gridDim. 
     
         **Note**: max array size = 2^26 because gridDim.y exceeds device 
         limit of 65535 with 2^27 elements.
@@ -508,7 +508,7 @@ class Sorter:
     
         The tiled merge here is performed by merging two chunks at a time
         (each merge is in parallel). Additionally, all merges of the same 
-        size are performed in parallel with one kernel invocation. 
+        size are performed in parallel with one kernel invocation using gridDim. 
     
         **Note**: max array size = 2^26 because gridDim.y exceeds device 
         limit of 65535 with 2^27 elements.
@@ -574,7 +574,7 @@ class Sorter:
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
-    def flattened_chunked_bitonic_sort_chunked_tiled_merge(self, arr):
+    def chunked_bitonic_sort_flattened_chunked_tiled_merge(self, arr):
         """
         Perform a bitonic sort on the given array using CUDA global memory, 
         sorting chunks of size <threadblock_size> and utilizing a version
@@ -582,11 +582,9 @@ class Sorter:
     
         The tiled merge here is performed by merging two chunks at a time
         (each merge is in parallel). Additionally, all merges of the same 
-        size are performed in parallel with one kernel invocation. 
+        size are performed in parallel with one kernel invocation using a 
+        flattened index scheme. 
     
-        **Note**: max array size = 2^26 because gridDim.y exceeds device 
-        limit of 65535 with 2^27 elements.
-
         Args:
             arr (np.ndarray): The input array to be sorted. 
             num_elements_per_thread (int, optional): The number of output elements  
@@ -618,42 +616,31 @@ class Sorter:
         with timing.cuda_sync(stats):
             chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
 
-        # print("bitonic sort")
-        # for idx, i in enumerate(arr_d.get()):
-        #     if idx % (MAX_THREAD_PER_BLOCK * 2) == 0 and idx != 0:
-        #         print("\n")
-        #     print(i, end=" ")
-        
         cur_chunk_size = chunk_size # size of the chunks being merged
         num_merges = num_chunks // 2
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
         while(num_merges > 0):
-            # TODO: launch kernel such that each thread block is assigned to a subarray larger than the shared memory size
             shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
-
-            #tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
-            tile_size = 2
+            tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
 
             # ensure there are enough blocks per pair to cover all tiles
             custom_blocks_per_pair = 1
 
-            #min_blocks_per_pair = max(1, ceil(2 * cur_chunk_size / tile_size))
-            min_blocks_per_pair = max(1, ceil(2 * cur_chunk_size / (tile_size * MAX_THREAD_PER_BLOCK)))
+            min_blocks_per_pair = max(1, ceil(2 * cur_chunk_size / tile_size))
 
             blocks_per_pair = max(custom_blocks_per_pair, min_blocks_per_pair)
             total_blocks = num_merges * blocks_per_pair
 
             # map one thread per output element
-            #threads_per_block = min(cur_chunk_size, MAX_THREAD_PER_BLOCK)
             threads_per_block = min(tile_size, MAX_THREAD_PER_BLOCK)
 
             bdim = (threads_per_block, 1, 1)
             gdim = (total_blocks, 1, 1)
 
             with timing.cuda_sync(stats):
-                print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
+                # print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
                 flattened_chunked_tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), np.int32(blocks_per_pair), block=bdim, grid=gdim, shared=shared_mem_size)
                 
             driver.Context.synchronize()
@@ -662,18 +649,90 @@ class Sorter:
             cur_chunk_size *= 2
             num_merges = num_merges // 2
 
-            # print("merge")
-            # for idx, i in enumerate(arr_d.get()):
-            #     if (idx % (MAX_THREAD_PER_BLOCK * 2) == 0 and idx != 0):
-            #         print("\n")
-            #     print(i, end=" ")
-
-            assert self.are_chunks_sorted(arr_d.get(), cur_chunk_size), cur_chunk_size            
         return arr_d.get(), stats['elapsed']
 
     # Host function to run the shared_mem bitonic sort on chunks of the array
     @timing.time_it
+    def shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(self, arr):
+        """
+        Perform a bitonic sort on the given array using CUDA shared memory, 
+        sorting chunks of size <threadblock_size> and utilizing a version
+        of a parallel merge to sort the entire array.
+    
+        The tiled merge here is performed by merging two chunks at a time
+        (each merge is in parallel). Additionally, all merges of the same 
+        size are performed in parallel with one kernel invocation using a 
+        flattened index scheme. 
+    
+        Args:
+            arr (np.ndarray): The input array to be sorted. 
+            num_elements_per_thread (int, optional): The number of output elements  
+                              each thread is responsible for processing. Default is 1.
+    
+        Returns:
+            np.ndarray: The sorted array, returned in device memory format.
+    
+        Notes:
+            - The input array size must be a power of 2 for the bitonic sort to 
+              work correctly. Ensure appropriate padding if the input size does 
+              not meet this requirement.
+    
+        """
+        stats = {'elapsed':0}
+        n = len(arr)
+        chunk_size = MAX_THREAD_PER_BLOCK
+        num_chunks = n // chunk_size
+        if chunk_size > n:
+            chunk_size = n
+        bdim = (chunk_size, 1, 1)
+        gdim = (ceil(n/bdim[0]), 1, 1)
+    
+        shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
+        flattened_chunked_tiled_merge_kernel = self.mod_merge.get_function("flattened_chunked_tiled_merge_kernel")
 
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+
+        # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
+        shared_mem_size = chunk_size * arr.dtype.itemsize
+        with timing.cuda_sync(stats):
+            shared_chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_mem_size)
+
+        cur_chunk_size = chunk_size # size of the chunks being merged
+        num_merges = num_chunks // 2
+
+        new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+
+        while(num_merges > 0):
+            shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
+            tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
+
+            # ensure there are enough blocks per pair to cover all tiles
+            custom_blocks_per_pair = 1
+
+            min_blocks_per_pair = max(1, ceil(2 * cur_chunk_size / tile_size))
+
+            blocks_per_pair = max(custom_blocks_per_pair, min_blocks_per_pair)
+            total_blocks = num_merges * blocks_per_pair
+
+            # map one thread per output element
+            threads_per_block = min(tile_size, MAX_THREAD_PER_BLOCK)
+
+            bdim = (threads_per_block, 1, 1)
+            gdim = (total_blocks, 1, 1)
+
+            with timing.cuda_sync(stats):
+                # print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
+                flattened_chunked_tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), np.int32(blocks_per_pair), block=bdim, grid=gdim, shared=shared_mem_size)
+                
+            driver.Context.synchronize()
+            arr_d, new_arr = new_arr, arr_d
+
+            cur_chunk_size *= 2
+            num_merges = num_merges // 2
+
+        return arr_d.get(), stats['elapsed']
+
+    @timing.time_it
     def shared_bitonic_sort_naive_parallel_merge(self, arr, num_elements_per_thread=1):
         """
         Perform a bitonic sort on the given array using CUDA shared memory, 
@@ -860,6 +919,9 @@ class Sorter:
 
         return arr_d.get(), stats['elapsed']
 
+    def to_list(self, arr):
+        return [int(x) for x in arr]
+
     def are_chunks_sorted(self, arr, chunk_size=1024):
         """
         Helper function to determine if chunks of size <chunk_size> are sorted within the array
@@ -874,13 +936,21 @@ class Sorter:
             for i in range(start + 1, start + chunk_size):
                 if arr[i] < arr[i - 1]:
                     check = False
-                    print(start)
-                    print(chunk, i, i - start)
-                    print(list(arr)[start: start + chunk_size])
+                    #print(start)
+                    #print(chunk, i, i - start)
+                    #print(list(arr)[start: start + chunk_size])
             if not check:
                 print("chunk", chunk, " had some issues")
                 return False
         return True
+
+    def print_chunks(self, arr, chunk_size):
+
+        num_chunks = len(arr) // chunk_size
+
+        for chunk in range(num_chunks):
+            start = chunk * chunk_size
+            print(arr[start: start + chunk_size])
             
 
     @timing.time_it
@@ -1008,8 +1078,10 @@ class Sorter:
             return self.chunked_bitonic_sort_chunked_tiled_merge(arr)
         elif mode == "shared_chunked_bitonic_sort_chunked_tiled_merge":
             return self.shared_chunked_bitonic_sort_chunked_tiled_merge(arr)
-        elif mode == "flattened_chunked_bitonic_sort_chunked_tiled_merge":
-            return self.flattened_chunked_bitonic_sort_chunked_tiled_merge(arr)
+        elif mode == "chunked_bitonic_sort_flattened_chunked_tiled_merge":
+            return self.chunked_bitonic_sort_flattened_chunked_tiled_merge(arr)
+        elif mode == "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge":
+            return self.shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(arr)
         elif mode.startswith("optimized_parallel"):
             optimization_level = kwargs.get("level", 1)
             return self.optimized_parallel_sort(arr, optimization_level=optimization_level)
