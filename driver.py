@@ -14,7 +14,6 @@ def main():
     array_powers = [14]
     array_powers = [20]
     array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
-    array_powers = [10,11,12]
     modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -41,7 +40,9 @@ def main():
     powers = []
     overall_times = []
     device_times = []
-    iters = 1
+    iters = 10
+
+    timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
 
     for power in array_powers:
         size = 2 ** power
@@ -100,10 +101,9 @@ def main():
         "device_time": device_times,
     }
 
-    save_stats(dict_stats)
+    save_stats(dict_stats, timestr)
 
-def save_stats(dict_stats):
-    timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
+def save_stats(dict_stats, timestr):
     with open(f"{timestr}_stats.json", "w") as f:
         json.dump(dict_stats, f)
 
