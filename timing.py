@@ -10,7 +10,7 @@ def time_it(f):
         ts = time()
         result = f(*args, **kw)
         te = time()
-        return result, (te - ts) * 1e3
+        return result, (te - ts)
     return wrap
 
 # to compute cuda execution time
@@ -22,4 +22,4 @@ def cuda_sync(stats):
     yield
     end.record()
     end.synchronize()
-    stats['elapsed'] += start.time_till(end)
+    stats['elapsed'] += start.time_till(end) * 1e-3
