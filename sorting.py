@@ -885,8 +885,6 @@ class Sorter:
         shared_memory_size = bdim[0] * arr.dtype.itemsize
         with timing.cuda_sync(stats):
             shared_chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim, shared=shared_memory_size)
-        if n <= 1024:
-            return arr_d.get()
 
         chunk_size = 1024
         num_chunks = n // chunk_size
@@ -919,9 +917,6 @@ class Sorter:
 
         return arr_d.get(), stats['elapsed']
 
-    def to_list(self, arr):
-        return [int(x) for x in arr]
-
     def are_chunks_sorted(self, arr, chunk_size=1024):
         """
         Helper function to determine if chunks of size <chunk_size> are sorted within the array
@@ -945,7 +940,9 @@ class Sorter:
         return True
 
     def print_chunks(self, arr, chunk_size):
-
+        """
+        Helper function to print chunks of size <chunk_size> in the array
+        """
         num_chunks = len(arr) // chunk_size
 
         for chunk in range(num_chunks):
@@ -984,8 +981,6 @@ class Sorter:
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
         with timing.cuda_sync(stats):
             chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
-        if n <= 1024:
-            return arr_d.get()
 
         chunk_size = 1024
         num_chunks = n // chunk_size
@@ -1050,7 +1045,7 @@ class Sorter:
 
         return arr_d.get(), stats['elapsed']
     
-    def sort(self, arr, mode="sequential", **kwargs):
+    def sort(self, arr, mode="sequential"):
         """
         Function that calls other helper host functions, each of which will sort the input array. 
         """
@@ -1082,8 +1077,5 @@ class Sorter:
             return self.chunked_bitonic_sort_flattened_chunked_tiled_merge(arr)
         elif mode == "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge":
             return self.shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(arr)
-        elif mode.startswith("optimized_parallel"):
-            optimization_level = kwargs.get("level", 1)
-            return self.optimized_parallel_sort(arr, optimization_level=optimization_level)
         else:
             raise ValueError(f"Unknown sorting mode: {mode}")
