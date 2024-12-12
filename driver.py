@@ -3,6 +3,10 @@ from sorting import Sorter
 import time
 import json
 
+def save_stats(dict_stats, timestr):
+    with open(f"stats/{timestr}_timestamp.json", "w") as f:
+        json.dump(dict_stats, f)
+
 def main():
     # Initialize the Sorter object
 
@@ -14,7 +18,7 @@ def main():
     array_powers = [14]
     array_powers = [20]
     array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
-    array_powers = [10,11,12]
+    array_powers = [10,11,12,13,14,15]
     modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -31,7 +35,7 @@ def main():
         "chunked_bitonic_sort_flattened_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
     ]
-    modes = modes[1:2]
+    #modes = modes[1:2]
     """modes = [
         "chunked_bitonic_sort_chunked_merge", 
         "chunked_bitonic_sort_chunked_tiled_merge",
@@ -41,7 +45,7 @@ def main():
     powers = []
     overall_times = []
     device_times = []
-    iters = 1
+    iters = 10
 
     timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
 
@@ -103,13 +107,6 @@ def main():
     }
 
     save_stats(dict_stats, timestr)
-
-def save_stats(dict_stats, timestr):
-    with open(f"stats/{timestr}_timestamp.json", "w") as f:
-        json.dump(dict_stats, f)
-
-def read_stats(file_name):
-    return json.load(open(file_name))
 
 if __name__ == "__main__":
     main()

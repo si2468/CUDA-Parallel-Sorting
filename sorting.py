@@ -454,6 +454,8 @@ class Sorter:
               not meet this requirement.
     
         """
+        if (len(arr) > 2**26):
+            raise ValueError("Array size exceeds maximum limit of 2^26 for chunked bitonic sort with tiled merge.")
         stats = {'elapsed':0}
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
@@ -526,6 +528,8 @@ class Sorter:
               not meet this requirement.
     
         """
+        if (len(arr) > 2**26):
+            raise ValueError("Array size exceeds maximum limit of 2^26 for chunked bitonic sort with tiled merge.")
         stats = {'elapsed':0}
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
