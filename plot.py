@@ -39,10 +39,10 @@ def save_plot(df, title, file_name):
         plt.savefig(f"plots/{file_name}_{time_column}_plot.png", bbox_inches='tight')
 
 if __name__ == "__main__":
-    df = read_stats("2024-12-12_12-53-11_timestamp.json", exclude_modes=["odd_even_sort_entire"])
+    df = read_stats("2024-12-12_20-24-36_timestamp.json", exclude_modes=["odd_even_sort_entire", "shared_chunked_bitonic_sort_chunked_tiled_merge", "chunked_bitonic_sort_chunked_tiled_merge"])
 
     save_plot(
         df=df,
-        title='(Exclude "odd_even_sort_entire")',
-        file_name='pow10-15'
+        title='(Everything with 2^28)',
+        file_name='28_power'
     )
