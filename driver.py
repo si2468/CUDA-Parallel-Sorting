@@ -31,7 +31,7 @@ def main():
         "shared_bitonic_sort_naive_parallel_merge", 
         "shared_chunked_bitonic_sort_chunked_merge", 
         "chunked_bitonic_sort_tiled_merge", 
-        "chunked_bitonic_sort_chunked_tiled_merge",
+        #"chunked_bitonic_sort_chunked_tiled_merge",
         #"shared_chunked_bitonic_sort_chunked_tiled_merge",
         "chunked_bitonic_sort_flattened_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
@@ -45,7 +45,7 @@ def main():
     powers = []
     overall_times = []
     device_times = []
-    iters = 10
+    iters = 1
 
     timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
 
