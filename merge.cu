@@ -148,15 +148,22 @@ __global__ void chunked_merge_basic_kernel(int* arr, int* C, int chunk_size, int
 }
 
 __global__ void tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_size, int arr_offset) {
+    // A references first chunk of size chunk_size, B references second chunk of size chunk_size both stored consecutively in arr
+    // C references the output array of size 2 * chunk_size
+    // tile_size is the number of elements to merge in parallel
+    // arr_offset is the absolute offset of the current chunk pair
+
+    // shared memory filled with tile_size elements of A and B
     extern __shared__ int shm[];
     int* A_s = &shm[0];
     int* B_s = &shm[tile_size];
-    int c_block = (2 * chunk_size + gridDim.x - 1) / gridDim.x;
+    // compute output indices for current block
+    int c_block = (2 * chunk_size + gridDim.x - 1) / gridDim.x; // ceil(2 * chunk_size / gridDim.x)
     int C_curr = blockIdx.x * c_block;
     int C_next = min((blockIdx.x + 1) * c_block, 2 * chunk_size);
 
     // A and B are two consecutive chunks of size chunk_size
-    // offset for current chunk pair
+    // absolute offset for current chunk pair from arr_offset
     int* A = arr + arr_offset;
     int* B = arr + chunk_size + arr_offset;
     int* C_offset = C + arr_offset;
@@ -168,24 +175,30 @@ __global__ void tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_si
     }
     __syncthreads();
 
+    // compute block-level co-rank for A and B
     int A_curr = A_s[0];
     int A_next = A_s[1];
     int B_curr = C_curr - A_curr;
     int B_next = C_next - A_next;
     __syncthreads();
 
-    int counter = 0;
+    // compute block-level lengths for A,B,C
     int C_length = C_next - C_curr;
     int A_length = A_next - A_curr;
     int B_length = B_next - B_curr;
-    int total_iteration = (C_length + tile_size - 1) / tile_size;
+    // completed elements in A,B,C
     int C_completed = 0;
     int A_consumed = 0;
     int B_consumed = 0;
+    // number of tiles processed
+    int counter = 0;
+    // number of tiles to process
+    int total_iteration = (C_length + tile_size - 1) / tile_size; // ceil(C_length / tile_size)
 
     while (counter < total_iteration) {
         // load tile_size A elements into shared memory
         for(int i = 0; i < tile_size; i+=blockDim.x) {
+            // stride by blockDim.x if blockDim.x < tile_size
             if (i + threadIdx.x < A_length - A_consumed) {
                 A_s[i + threadIdx.x] = A[A_curr + A_consumed + i + threadIdx.x];
             }
@@ -198,11 +211,13 @@ __global__ void tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_si
         }
         __syncthreads();
 
+        // compute current and next tile indices
         int c_curr = threadIdx.x * tile_size / blockDim.x;
         int c_next = (threadIdx.x + 1) * tile_size / blockDim.x;
         c_curr = min(c_curr, C_length - C_completed);
         c_next = min(c_next, C_length - C_completed);
 
+        // compute co-rank for A and B relative to shared memory
         int a_curr = co_rank(c_curr, A_s, min(tile_size, A_length - A_consumed), B_s, min(tile_size, B_length - B_consumed));
         int b_curr = c_curr - a_curr;
         int a_next = co_rank(c_next, A_s, min(tile_size, A_length - A_consumed), B_s, min(tile_size, B_length - B_consumed));
@@ -210,6 +225,7 @@ __global__ void tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_si
 
         merge_sequential(A_s + a_curr, a_next - a_curr, B_s + b_curr, b_next - b_curr, C_offset + C_curr + C_completed + c_curr);
         
+        // update counters
         counter++;
         C_completed += tile_size;
         A_consumed += co_rank(tile_size, A_s, tile_size, B_s, tile_size);
@@ -219,15 +235,21 @@ __global__ void tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_si
 }
 
 __global__ void chunked_tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_size) {
+    // A references first chunk of size chunk_size, B references second chunk of size chunk_size both stored consecutively in arr
+    // C references the output array of size 2 * chunk_size
+    // tile_size is the number of elements to merge in parallel
+
+    // shared memory filled with tile_size elements of A and B
     extern __shared__ int shm[];
     int* A_s = &shm[0];
     int* B_s = &shm[tile_size];
-    int c_block = (2 * chunk_size + gridDim.x - 1) / gridDim.x;
+    // compute output indices for current block
+    int c_block = (2 * chunk_size + gridDim.x - 1) / gridDim.x; // ceil(2 * chunk_size / gridDim.x)
     int C_curr = blockIdx.x * c_block;
     int C_next = min((blockIdx.x + 1) * c_block, 2 * chunk_size);
 
     // A and B are two consecutive chunks of size chunk_size
-    // offset for current chunk pair calculated from blockIdx.y
+    // absolute offset for current chunk pair calculated from blockIdx.y
     int arr_offset = blockIdx.y * 2 * chunk_size;
     int* A = arr + arr_offset;
     int* B = arr + arr_offset + chunk_size;
@@ -240,24 +262,30 @@ __global__ void chunked_tiled_merge_kernel(int* arr, int* C, int chunk_size, int
     }
     __syncthreads();
 
+    // compute block-level co-rank for A and B
     int A_curr = A_s[0];
     int A_next = A_s[1];
     int B_curr = C_curr - A_curr;
     int B_next = C_next - A_next;
     __syncthreads();
 
-    int counter = 0;
+    // compute block-level lengths for A,B,C
     int C_length = C_next - C_curr;
     int A_length = A_next - A_curr;
     int B_length = B_next - B_curr;
-    int total_iteration = (C_length + tile_size - 1) / tile_size;
+    // completed elements in A,B,C
     int C_completed = 0;
     int A_consumed = 0;
     int B_consumed = 0;
+    // number of tiles processed
+    int counter = 0;
+    // number of tiles to process
+    int total_iteration = (C_length + tile_size - 1) / tile_size; // ceil(C_length / tile_size)
 
     while (counter < total_iteration) {
         // load tile_size A elements into shared memory
         for(int i = 0; i < tile_size; i+=blockDim.x) {
+            // stride by blockDim.x if blockDim.x < tile_size
             if (i + threadIdx.x < A_length - A_consumed) {
                 A_s[i + threadIdx.x] = A[A_curr + A_consumed + i + threadIdx.x];
             }
@@ -270,11 +298,13 @@ __global__ void chunked_tiled_merge_kernel(int* arr, int* C, int chunk_size, int
         }
         __syncthreads();
 
+        // compute current and next tile indices
         int c_curr = threadIdx.x * tile_size / blockDim.x;
         int c_next = (threadIdx.x + 1) * tile_size / blockDim.x;
         c_curr = min(c_curr, C_length - C_completed);
         c_next = min(c_next, C_length - C_completed);
 
+        // compute co-rank for A and B relative to shared memory
         int a_curr = co_rank(c_curr, A_s, min(tile_size, A_length - A_consumed), B_s, min(tile_size, B_length - B_consumed));
         int b_curr = c_curr - a_curr;
         int a_next = co_rank(c_next, A_s, min(tile_size, A_length - A_consumed), B_s, min(tile_size, B_length - B_consumed));
@@ -282,6 +312,7 @@ __global__ void chunked_tiled_merge_kernel(int* arr, int* C, int chunk_size, int
 
         merge_sequential(A_s + a_curr, a_next - a_curr, B_s + b_curr, b_next - b_curr, C_offset + C_curr + C_completed + c_curr);
         
+        // update counters
         counter++;
         C_completed += tile_size;
         A_consumed += co_rank(tile_size, A_s, tile_size, B_s, tile_size);
@@ -291,13 +322,19 @@ __global__ void chunked_tiled_merge_kernel(int* arr, int* C, int chunk_size, int
 }
 
 __global__ void flattened_chunked_tiled_merge_kernel(int* arr, int* C, int chunk_size, int tile_size, int blocks_per_pair) {
-    extern __shared__ int shm[];
+    // A references first chunk of size chunk_size, B references second chunk of size chunk_size both stored consecutively in arr
+    // C references the output array of size 2 * chunk_size
+    // tile_size is the number of elements to merge in parallel
 
+    // compute block index from flattened grid
     int block_within_pair = blockIdx.x % blocks_per_pair;
 
+    // shared memory filled with tile_size elements of A and B
+    extern __shared__ int shm[];
     int* A_s = &shm[0];
     int* B_s = &shm[tile_size];
-    int c_block = (2 * chunk_size + blocks_per_pair - 1) / blocks_per_pair;
+    // compute output indices for current block
+    int c_block = (2 * chunk_size + blocks_per_pair - 1) / blocks_per_pair; // ceil(2 * chunk_size / blocks_per_pair)
     int C_curr = block_within_pair * c_block;
     int C_next = min(C_curr + c_block, 2 * chunk_size);
 
@@ -306,7 +343,7 @@ __global__ void flattened_chunked_tiled_merge_kernel(int* arr, int* C, int chunk
     int arr_offset = 2 * chunk_size * pair_idx;
 
     // A and B are two consecutive chunks of size chunk_size
-    // offset for current chunk pair
+    // offset for current chunk pair computed from flattened grid
     int* A = arr + arr_offset;
     int* B = arr + arr_offset + chunk_size;
     int* C_offset = C + arr_offset;
@@ -318,24 +355,30 @@ __global__ void flattened_chunked_tiled_merge_kernel(int* arr, int* C, int chunk
     }
     __syncthreads();
 
+    // compute block-level co-rank for A and B
     int A_curr = A_s[0];
     int A_next = A_s[1];
     int B_curr = C_curr - A_curr;
     int B_next = C_next - A_next;
     __syncthreads();
 
-    int counter = 0;
+    // compute block-level lengths for A,B,C
     int C_length = C_next - C_curr;
     int A_length = A_next - A_curr;
     int B_length = B_next - B_curr;
-    int total_iteration = (C_length + tile_size - 1) / tile_size;
+    // completed elements in A,B,C
     int C_completed = 0;
     int A_consumed = 0;
     int B_consumed = 0;
+    // number of tiles processed
+    int counter = 0;
+    // number of tiles to process
+    int total_iteration = (C_length + tile_size - 1) / tile_size; // ceil(C_length / tile_size)
 
     while (counter < total_iteration) {
         // load tile_size A elements into shared memory
         for(int i = 0; i < tile_size; i+=blockDim.x) {
+            // stride by blockDim.x if blockDim.x < tile_size
             if (i + threadIdx.x < A_length - A_consumed) {
                 A_s[i + threadIdx.x] = A[A_curr + A_consumed + i + threadIdx.x];
             }
@@ -348,11 +391,13 @@ __global__ void flattened_chunked_tiled_merge_kernel(int* arr, int* C, int chunk
         }
         __syncthreads();
 
+        // compute current and next tile indices
         int c_curr = threadIdx.x * tile_size / blockDim.x;
         int c_next = (threadIdx.x + 1) * tile_size / blockDim.x;
         c_curr = (c_curr <= C_length - C_completed) ? c_curr : C_length - C_completed;
         c_next = (c_next <= C_length - C_completed) ? c_next : C_length - C_completed;
 
+        // compute co-rank for A and B relative to shared memory
         int a_curr = co_rank(c_curr, A_s, min(tile_size, A_length - A_consumed), B_s, min(tile_size, B_length - B_consumed));
         int b_curr = c_curr - a_curr;
         int a_next = co_rank(c_next, A_s, min(tile_size, A_length - A_consumed), B_s, min(tile_size, B_length - B_consumed));
@@ -360,6 +405,7 @@ __global__ void flattened_chunked_tiled_merge_kernel(int* arr, int* C, int chunk
 
         merge_sequential(A_s + a_curr, a_next - a_curr, B_s + b_curr, b_next - b_curr, C_offset + C_curr + C_completed + c_curr);
         
+        // update counters
         counter++;
         C_completed += tile_size;
         A_consumed += co_rank(tile_size, A_s, min(tile_size, A_length - A_consumed), B_s, min(tile_size, B_length - B_consumed));
