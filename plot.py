@@ -37,10 +37,10 @@ def save_plot(df, title, file_name):
         plt.xscale('log', base=2)
         plt.xlabel('Array Size', fontsize=14)
         plt.ylabel(f"{make_title(time_type)} (s)", fontsize=14)
-        plt.title(f"{make_title(time_type)} vs Size {title}", fontsize=16)
+        plt.title(f"{make_title(time_type)} vs Array Size {title}", fontsize=16)
 
         #plt.legend(fontsize=10, loc='upper left', bbox_to_anchor=(1, 1))
-        plt.legend(fontsize=10)
+        plt.legend(fontsize=15)
         plt.grid(True, which="both", linestyle='--', linewidth=0.5)
         plt.tight_layout()
 
@@ -51,14 +51,14 @@ if __name__ == "__main__":
     modes = [
         "sequential", 
         "odd_even_sort_entire", 
-        "chunked_odd_even_sort_with_naive_parallel_merge", 
-        "shared_chunked_odd_even_sort_with_naive_parallel_merge", 
+        "chunked_odd_even_sort_naive_merge", 
+        "shared_chunked_odd_even_sort_naive_merge", 
         "bitonic_sort_entire", 
         "chunked_bitonic_sort_naive_merge", 
         "chunked_bitonic_sort_chunked_merge", 
-        "shared_bitonic_sort_naive_parallel_merge", 
+        "shared_bitonic_sort_naive_merge", 
         "shared_chunked_bitonic_sort_chunked_merge", 
-        "chunked_bitonic_sort_tiled_merge", 
+        "chunked_bitonic_sort_naive_tiled_merge", 
         "chunked_bitonic_sort_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_chunked_tiled_merge",
         "chunked_bitonic_sort_flattened_chunked_tiled_merge",
@@ -85,12 +85,18 @@ if __name__ == "__main__":
         "shared_chunked_bitonic_sort_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
     ]
+    tiling_modes = [
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_1024_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_2048_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_4096_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_6144_tile_size",
+    ]
 
-    df = read_stats("2024-12-12_12-53-11_timestamp.json", include_modes=odd_even_modes)
+    df = read_stats("Tiling_stats.json", include_modes=tiling_modes)
     save_plot(
         df=df,
-        title='Odd Even Sort',
-        file_name='pow10-15_odd_even'
+        title=': Effects of tile sizes on timing',
+        file_name='Tiling_plots'
     )
     df = read_stats("2024-12-12_12-53-11_timestamp.json", include_modes=bitonic_global_modes)
     save_plot(

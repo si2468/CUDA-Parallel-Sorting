@@ -1060,9 +1060,9 @@ class Sorter:
             return self.sequential_merge_sort(arr)
         elif mode == "odd_even_sort_entire":
             return self.odd_even_sort_entire(arr)
-        elif mode == "chunked_odd_even_sort_with_naive_parallel_merge":
+        elif mode == "chunked_odd_even_sort_naive_merge":
             return self.chunked_odd_even_sort_with_naive_parallel_merge(arr)
-        elif mode == "shared_chunked_odd_even_sort_with_naive_parallel_merge":
+        elif mode == "shared_chunked_odd_even_sort_naive_merge":
             return self.shared_chunked_odd_even_sort_with_naive_parallel_merge(arr)
         elif mode == "bitonic_sort_entire":
             return self.bitonic_sort_entire(arr)
@@ -1070,11 +1070,11 @@ class Sorter:
             return self.chunked_bitonic_sort_naive_merge(arr)
         elif mode == "chunked_bitonic_sort_chunked_merge":
             return self.chunked_bitonic_sort_chunked_merge(arr)
-        elif mode == "shared_bitonic_sort_naive_parallel_merge":
+        elif mode == "shared_bitonic_sort_naive_merge":
             return self.shared_bitonic_sort_naive_parallel_merge(arr)
         elif mode == "shared_chunked_bitonic_sort_chunked_merge":
             return self.shared_chunked_bitonic_sort_chunked_merge(arr)
-        elif mode == "chunked_bitonic_sort_tiled_merge":
+        elif mode == "chunked_bitonic_sort_naive_tiled_merge":
             return self.chunked_bitonic_sort_tiled_merge(arr)
         elif mode == "chunked_bitonic_sort_chunked_tiled_merge":
             return self.chunked_bitonic_sort_chunked_tiled_merge(arr)
