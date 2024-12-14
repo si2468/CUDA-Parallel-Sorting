@@ -20,7 +20,7 @@ def main():
     array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
     array_powers = [10,11,12]
     array_powers = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
-    array_powers = [27]
+    array_powers = [26,17,28]
     all_modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -36,18 +36,16 @@ def main():
         "shared_chunked_bitonic_sort_chunked_tiled_merge",
         "chunked_bitonic_sort_flattened_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_1024_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_2048_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_4096_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_6144_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_1024_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_statictiled_merge_2048_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_4096_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_6144_tile_size",
     ]
     modes = all_modes[0:14]
     modes = all_modes[0:1] + all_modes[14:]
     modes = [
-        "odd_even_sort_entire", 
-        "chunked_bitonic_sort_chunked_tiled_merge",
-        "shared_chunked_bitonic_sort_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
+        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_6144_tile_size",
     ]
 
     test_modes = []

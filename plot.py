@@ -95,10 +95,10 @@ if __name__ == "__main__":
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
     ]
     tiling_modes = [
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_1024_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_2048_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_4096_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_6144_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_1024_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_2048_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_4096_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_sattic_tiled_merge_6144_tile_size",
     ]
 
     df = read_stats("Tiling_stats.json", include_modes=tiling_modes)
