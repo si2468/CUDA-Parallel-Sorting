@@ -3,6 +3,12 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
+DUMMY_FUNCTIONS = {
+    "odd_even_sort_entire": 2**20, 
+    "chunked_bitonic_sort_chunked_tiled_merge": 2**26, 
+    "shared_chunked_bitonic_sort_chunked_tiled_merge": 2**26
+}
+
 def make_title(s):
     return s.replace('_', ' ').title()
 
@@ -16,19 +22,23 @@ def read_stats(file_name, include_modes=[], exclude_modes=[]):
         "overall_time": data["overall_time"],
         "device_time": data["device_time"]
     })
+    # only include specified modes
     if include_modes:
         df = df[df["mode"].isin(include_modes)]
+    # exclude specified modes
     df = df[~df["mode"].isin(exclude_modes)]
+    # remove dummy data
+    for key, value in DUMMY_FUNCTIONS.items():
+        df = df[~((df["mode"] == key) & (df["size"] > value))]
+    # melt df to have a single time column
     df = pd.melt(df, id_vars=["mode", "size"], value_vars=["overall_time", "device_time"], var_name="time_type", value_name="time")
+    # remove negative times (only sequential mode has negative times)
     df = df[df["time"] >= 0]
 
     return df
 
 def save_plot(df, title, file_name):
     for time_type in df["time_type"].unique():
-        #for sort_base in ["odd_even_sort", "bitonic_sort"]:
-        #for mem_type in ["chunked", "shared", "entire"]:
-        #filt_df = df[((df["mode"].str.contains(sort_base)) | (df["mode"] == 'sequential')) & (df["time_type"] == time_type)]
         filt_df = df[df["time_type"] == time_type]
         palette = "tab20" if len(filt_df["mode"].unique()) > 10 else "tab10"
         plt.figure(figsize=(12, 8))
@@ -39,7 +49,6 @@ def save_plot(df, title, file_name):
         plt.ylabel(f"{make_title(time_type)} (s)", fontsize=14)
         plt.title(f"{make_title(time_type)} vs Array Size {title}", fontsize=16)
 
-        #plt.legend(fontsize=10, loc='upper left', bbox_to_anchor=(1, 1))
         plt.legend(fontsize=15)
         plt.grid(True, which="both", linestyle='--', linewidth=0.5)
         plt.tight_layout()

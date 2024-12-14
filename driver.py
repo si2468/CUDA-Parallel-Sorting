@@ -20,6 +20,7 @@ def main():
     array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
     array_powers = [10,11,12]
     array_powers = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
+    array_powers = [27]
     all_modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -42,6 +43,12 @@ def main():
     ]
     modes = all_modes[0:14]
     modes = all_modes[0:1] + all_modes[14:]
+    modes = [
+        "odd_even_sort_entire", 
+        "chunked_bitonic_sort_chunked_tiled_merge",
+        "shared_chunked_bitonic_sort_chunked_tiled_merge",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
+    ]
 
     test_modes = []
     powers = []

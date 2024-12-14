@@ -6,7 +6,7 @@ from math import ceil
 
 MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_THREADS_PER_BLOCK)
 MAX_SHARED_MEMORY_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_SHARED_MEMORY_PER_BLOCK)
-DUMMY_VALUE = ([], -1), -1
+DUMMY_VALUE = ([], -1)
 
 class Sorter:
     def __init__(self):
