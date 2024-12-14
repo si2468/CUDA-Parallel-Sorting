@@ -628,9 +628,8 @@ class Sorter:
             shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
             tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
 
-            # ensure there are enough blocks per pair to cover all tiles
             custom_blocks_per_pair = 1
-
+            # ensure there are enough blocks per pair to cover pair size
             min_blocks_per_pair = max(1, ceil(2 * cur_chunk_size / tile_size))
 
             blocks_per_pair = max(custom_blocks_per_pair, min_blocks_per_pair)
@@ -656,7 +655,7 @@ class Sorter:
 
     # Host function to run the shared_mem bitonic sort on chunks of the array
     @timing.time_it
-    def shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(self, arr):
+    def shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(self, arr, tile_size=None):
         """
         Perform a bitonic sort on the given array using CUDA shared memory, 
         sorting chunks of size <threadblock_size> and utilizing a version
@@ -706,12 +705,15 @@ class Sorter:
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
         while(num_merges > 0):
-            shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
-            tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
+            if tile_size is None:
+                # dynamic tile_size calculation
+                shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
+                tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
+            else:
+                shared_mem_size = tile_size * 2 * arr.dtype.itemsize
 
-            # ensure there are enough blocks per pair to cover all tiles
             custom_blocks_per_pair = 1
-
+            # ensure there are enough blocks per pair to cover chunk size
             min_blocks_per_pair = max(1, ceil(2 * cur_chunk_size / tile_size))
 
             blocks_per_pair = max(custom_blocks_per_pair, min_blocks_per_pair)
@@ -1079,5 +1081,13 @@ class Sorter:
             return self.chunked_bitonic_sort_flattened_chunked_tiled_merge(arr)
         elif mode == "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge":
             return self.shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(arr)
+        elif mode == "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_1024_tile_size":
+            return self.shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(arr, tile_size=1024)
+        elif mode == "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_2048_tile_size":
+            return self.shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(arr, tile_size=2048)
+        elif mode == "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_4096_tile_size":
+            return self.shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(arr, tile_size=4096)
+        elif mode == "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_6144_tile_size":
+            return self.shared_chunked_bitonic_sort_flattened_chunked_tiled_merge(arr, tile_size=6144)
         else:
             raise ValueError(f"Unknown sorting mode: {mode}")

@@ -35,6 +35,10 @@ def main():
         #"shared_chunked_bitonic_sort_chunked_tiled_merge",
         "chunked_bitonic_sort_flattened_chunked_tiled_merge",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_1024_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_2048_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_4096_tile_size",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_6144_tile_size",
     ]
     """modes = [
         "chunked_bitonic_sort_chunked_merge", 
