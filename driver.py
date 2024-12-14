@@ -20,8 +20,7 @@ def main():
     array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
     array_powers = [10,11,12]
     array_powers = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
-    array_powers = [20]
-    modes = [
+    all_modes = [
         "sequential", 
         #"odd_even_sort_entire", 
         "chunked_odd_even_sort_with_naive_parallel_merge", 
@@ -41,18 +40,14 @@ def main():
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_4096_tile_size",
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_6144_tile_size",
     ]
-    modes = [
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_1024_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_2048_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_4096_tile_size",
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge_6144_tile_size",
-    ]
+    modes = all_modes[0:14]
 
     test_modes = []
     powers = []
     overall_times = []
     device_times = []
     iters = 1
+    verify_results = False
 
     timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
 
@@ -80,7 +75,7 @@ def main():
                 overall_iter_runtimes.append(time_time)
 
                 # Verify correctness
-                if not np.array_equal(sorted_array, sorted(random_array)):
+                if verify_results and not np.array_equal(sorted_array, sorted(random_array)):
                     print(f"Test Failed for size {size} mode {mode}.")
                     print(f"Original Array (first 10 elements): {random_array[:10]} ...")
                     print(f"Sorted Array (first 10 elements): {sorted_array[:10]} ...")

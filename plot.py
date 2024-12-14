@@ -35,7 +35,7 @@ def save_plot(df, title, file_name):
         sns.lineplot(data=filt_df, x="size", y="time", hue="mode", palette=palette)
 
         plt.xscale('log', base=2)
-        plt.xlabel('Size (ints)', fontsize=14)
+        plt.xlabel('Array Size', fontsize=14)
         plt.ylabel(f"{make_title(time_type)} (s)", fontsize=14)
         plt.title(f"{make_title(time_type)} vs Size {title}", fontsize=16)
 
