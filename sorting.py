@@ -6,6 +6,7 @@ from math import ceil
 
 MAX_THREAD_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_THREADS_PER_BLOCK)
 MAX_SHARED_MEMORY_PER_BLOCK = tools.get_default_device().get_attribute(driver.device_attribute.MAX_SHARED_MEMORY_PER_BLOCK)
+DUMMY_VALUE = ([], -1), -1
 
 class Sorter:
     def __init__(self):
@@ -455,7 +456,7 @@ class Sorter:
     
         """
         if (len(arr) > 2**26):
-            raise ValueError("Array size exceeds maximum limit of 2^26 for chunked bitonic sort with tiled merge.")
+            return DUMMY_VALUE
         stats = {'elapsed':0}
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
@@ -529,7 +530,7 @@ class Sorter:
     
         """
         if (len(arr) > 2**26):
-            raise ValueError("Array size exceeds maximum limit of 2^26 for chunked bitonic sort with tiled merge.")
+            return DUMMY_VALUE
         stats = {'elapsed':0}
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
@@ -1033,6 +1034,8 @@ class Sorter:
             np.ndarray: The sorted array, returned in device memory format.
     
         """
+        if (len(arr) > 2**20):
+            return DUMMY_VALUE
         stats = {'elapsed':0}
         n = len(arr)
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
