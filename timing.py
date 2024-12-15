@@ -3,6 +3,8 @@ from functools import wraps
 import contextlib
 from time import time
 
+# This file is taken entirely from the Heterogeneous Computing assignments from the class E4750 at Columbia University, Fall 2024. 
+
 # decorator to compute execution time
 def time_it(f):
     @wraps(f)

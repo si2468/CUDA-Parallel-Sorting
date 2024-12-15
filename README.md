@@ -1,61 +1,20 @@
-# Parallel Sort
-
-A PyCUDA library that sorts using parallel sort and merge algorithms.
-
-## Installation
-Download [CUDA Toolkit ](https://developer.nvidia.com/cuda-downloads?/) 
-
-Create python virtual environment.
-```bash
-python -m venv {venv_dir}
-```
-
-Install required packages.
-```
-pip install -r requirements.txt
-```
-
-## Usage
-
-Activate and run within venv.
-```bash
-source {venv_dir}/bin/activate
-```
-
-### driver.py
-
-Runs suite of tests from mergesort.py.
-
-```bash
-python driver.py
-```
-
-Returns overall and device runtimes outputed to stdout per sorting algorithm. 
-Additionally saves output as a json to the stats directory. Specific test 
-parameters can be editied within driver.py.
-```python
-# array_powers configures array_sizes with 2**n
-array_powers[n]
-
-# modes specifies which algorithm ('mode') to run from modes
-modes['mode']
-```
-
-### plot.py
-
-Reads results from json file in stats directory and plots overall and device 
-times, saved in the plots directory. Data cleaning parameters can be editied 
-within read_stats function.
-
-```bash
-python plot.py
-```
-
-
 # Analysis of Parallel Sorting Algorithms in PyCUDA
 
 ## Abstract
-This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **9.87x** was achieved compared to a sequential CPU mergesort for a vector size of $2^{28}$.
+
+This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **9.87x** was achieved compared to a sequential CPU mergesort for a vector size of \(2^{28}\).
+
+Key Highlights:
+
+* Objective: Achieve significant speedup over sequential mergesort by utilizing GPU acceleration.
+* Baseline Implementation: A standard CPU-based mergesort was used as a reference point.
+* GPU Optimizations:
+  * Implemented Odd-Even Sort and Bitonic Sort.
+  * Optimized with tiling, shared memory usage, and parallel merging techniques.
+  * Reduced synchronization and memory access overhead.
+* Results: Achieved a **9.87x** speedup over the sequential mergesort for datasets of size 2^28.
+
+This project demonstrates the scalability and efficiency of GPU-accelerated sorting algorithms for handling large-scale datasets.
 
 ---
 
@@ -65,36 +24,40 @@ This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing 
 - **Baseline Sequential Sort**: Python's `numpy` mergesort.
 - **Best Speedup**: 9.87x using a fully optimized **Flattened Tiled Parallel Merge**.
 
+
 | Array Size | Sequential (s) | Bitonic Sort Entire (s) | Fully Optimized Merge (s) | Speedup |
-|------------|----------------|-------------------------|---------------------------|---------|
-| $2^{10}$ | 8.8e-5         | 2.4e-3                 | 6.9e-4                   | 12.7x   |
-| $2^{16}$ | 4.3e-3         | 5.0e-3                 | 1.2e-3                   | 3.6x    |
-| $2^{22}$ | 3.1e-1         | 2.5e-2                 | 2.2e-2                   | 14.1x   |
-| $2^{28}$ | 22.7           | 3.5                    | 2.3                      | 9.87x   |
+| ------------ | ---------------- | ------------------------- | --------------------------- | --------- |
+| \(2^{10}\) | 8.8e-5         | 2.4e-3                  | 6.9e-4                    | 12.7x   |
+| \(2^{16}\) | 4.3e-3         | 5.0e-3                  | 1.2e-3                    | 3.6x    |
+| \(2^{22}\) | 3.1e-1         | 2.5e-2                  | 2.2e-2                    | 14.1x   |
+| \(2^{28}\) | 22.7           | 3.5                     | 2.3                       | 9.87x   |
 
 ---
 
 ## Key Algorithms and Optimizations
 
 ### 1. Odd-Even Sort
+
 - **Description**: Alternates between comparing and swapping adjacent elements in odd and even phases until the array is sorted. Well-suited for parallelization due to independence of operations in each phase.
 - **Key Characteristics**:
-  - Sequential Time Complexity: $O(n^2)$
-  - Parallel Time Complexity: $O(n)$
+  - Sequential Time Complexity: \(O(n^2)\)
+  - Parallel Time Complexity: \(O(n)\)
 - **GPU Optimization**:
   - Each GPU thread independently compares and swaps elements.
 
 ### 2. Bitonic Sort
+
 - **Description**: Sorts an array by dividing it into smaller bitonic sequences (ascending and descending), then merging these sequences until the array is fully sorted.
 - **Key Characteristics**:
-  - Sequential Time Complexity: $O(n \log n)$
-  - Parallel Time Complexity: $O(\log n)$
+  - Sequential Time Complexity: \(O(n \log^2 n)\)
+  - Parallel Time Complexity: \(O(\log^2 n)\)
   - Regular data access patterns make it highly parallelizable.
 - **GPU Optimization**:
   - Divides data into bitonic sequences, processed by threads in parallel.
 
 ### 3. Parallel Merge
-- **Description**: Merges multiple sorted chunks into a single sorted array by leveraging the **co-rank** function. 
+
+- **Description**: Merges multiple sorted chunks into a single sorted array by leveraging the **co-rank** function.
   - **Co-Rank Function**: Calculates the range of elements from two sorted arrays (`A` and `B`) that should fill a specific segment of the output array `C`.
   - This function uses a binary search mechanism for efficient computation.
 - **Key Characteristics**:
@@ -103,6 +66,7 @@ This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing 
   - Parallelize individual merge operations for each sorted chunk within a merge phase to reduce synchronization overhead.
 
 ### 4. Hybrid Optimization: Flattened Tiled Parallel Merge
+
 - **Description**: Performs **Bitonic Sort** to sort subarrays, then uses a tiled **Parallel Merge** to merge subarrays efficiently.
 - **Key Features**:
   - Preprocess subarrays with **Bitonic Sort** then pair subarrays for merges.
@@ -116,6 +80,7 @@ This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing 
 ---
 
 ## Tools and Techniques
+
 - **Software**: PyCUDA, CUDA, Python.
 - **Optimizations**:
   - Shared memory for reduced global memory accesses.
@@ -125,7 +90,93 @@ This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing 
 ---
 
 ## Conclusion
+
 The project successfully demonstrated that GPU-accelerated sorting algorithms can significantly outperform sequential implementations for large datasets. Future work could include:
+
 - Exploring hybrid CPU-GPU approaches.
 - Improving memory efficiency using advanced tiling techniques.
 - Investigating other sorting algorithms for improved scalability.
+
+## Installation
+
+Download [CUDA Toolkit ](https://developer.nvidia.com/cuda-downloads?/)
+
+Create python virtual environment.
+
+```bash
+python -m venv {venv_dir}
+```
+
+Install required packages.
+
+```
+pip install -r requirements.txt
+```
+
+## Usage
+
+Activate and run within venv.
+
+```bash
+source {venv_dir}/bin/activate
+```
+
+### driver.py
+
+Runs suite of tests from mergesort.py.
+
+```bash
+python driver.py
+```
+
+Returns overall and device runtimes outputed to stdout per implementation, averaged over a defined number of iterations.
+Outputs the results to a stats file in the /stats folder, named by time.
+
+Specific test parameters can be editied within driver.py
+
+```python
+# array_powers is a list that defines our test case sizes
+# vector sizes will be of the form 2 ** array_powers[i]
+# vector sizes should only be powers of two
+array_powers[n]
+
+# all_modes is a list of implementations we have performed (described in further detail below in thei README)
+all_modes = ["sequential", "odd_even_entire", ....]
+
+# iters defines the number of iterations per implementation that will be run to collect stats
+iters = 10
+
+# verify_results defines whether the arrays will be tested for functional correctness
+verify_results = False
+
+
+```
+
+### plot.py
+
+Reads results from json file in stats directory and plots overall and device
+times, saved in the plots directory. Data cleaning parameters can be editied
+within read_stats function.
+
+```bash
+python plot.py
+```
+
+### timing.py
+
+Provides a wrapper that allows easy timing via Python's built in time library. Additional cuda timings must be inserted within host functions in sorting.py to ensure GPU timings can be properly measured.
+
+This file is taken entirely from the Heterogeneous Computing assignments from the class.
+
+### bitonic_sort.cu
+
+This is a cuda file that defines the kernels for bitonic sorting. Documentation for the kernels themselves can be found within the file.
+
+### odd_even_sort.cu
+
+This is a cuda file that defines the kernels for odd-even sorting. Documentation for the kernels themselves can be found within the file.
+
+### merge.cu
+
+This is a cuda file that defines the kernels for parallel merges. Documentation for the kernels themselves can be found within the file.
+
