@@ -8,7 +8,6 @@ DUMMY_FUNCTIONS = {
     "chunked_bitonic_sort_chunked_tiled_merge": 2**26, 
     "shared_chunked_bitonic_sort_chunked_tiled_merge": 2**26
 }
-
 def make_title(s):
     return s.replace('_', ' ').title()
 
@@ -75,8 +74,8 @@ if __name__ == "__main__":
     ]
     odd_even_modes = [
         "sequential", 
-        "chunked_odd_even_sort_with_naive_parallel_merge", 
-        "shared_chunked_odd_even_sort_with_naive_parallel_merge", 
+        "chunked_odd_even_sort_naive_merge", 
+        "shared_chunked_odd_even_sort_naive_merge", 
     ]
     bitonic_global_modes = [
         "sequential", 
@@ -89,9 +88,18 @@ if __name__ == "__main__":
     ]
     bitonic_shared_modes = [
         "sequential", 
-        "shared_bitonic_sort_naive_parallel_merge", 
+        "shared_chunked_odd_even_sort_naive_merge", 
+        "bitonic_sort_entire", 
+        "shared_bitonic_sort_naive_merge", 
         "shared_chunked_bitonic_sort_chunked_merge", 
         "shared_chunked_bitonic_sort_chunked_tiled_merge",
+        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
+    ]
+    combined = [
+        "sequential", 
+        "bitonic_sort_entire",
+        "shared_bitonic_sort_naive_merge", 
+        "shared_chunked_bitonic_sort_chunked_merge", 
         "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
     ]
     tiling_modes = [
@@ -101,11 +109,11 @@ if __name__ == "__main__":
         "shared_chunked_bitonic_sort_flattened_chunked_sattic_tiled_merge_6144_tile_size",
     ]
 
-    df = read_stats("Tiling_stats.json", include_modes=tiling_modes)
+    df = read_stats("all_stats_2.json", include_modes=combined)
     save_plot(
         df=df,
-        title=': Effects of tile sizes on timing',
-        file_name='Tiling_plots'
+        title=': Fastest Odd-Even vs. Select Bitonic Sorts',
+        file_name='combined'
     )
     df = read_stats("2024-12-12_12-53-11_timestamp.json", include_modes=bitonic_global_modes)
     save_plot(

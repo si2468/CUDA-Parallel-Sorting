@@ -20,7 +20,6 @@ def main():
     array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
     array_powers = [10,11,12]
     array_powers = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
-    array_powers = [26,17,28]
     all_modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -42,17 +41,23 @@ def main():
         "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_6144_tile_size",
     ]
     modes = all_modes[0:14]
-    modes = all_modes[0:1] + all_modes[14:]
-    modes = [
-        "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
-        "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_6144_tile_size",
-    ]
+    # modes = all_modes[0:1] + all_modes[14:]
+    # modes = [
+    #     "odd_even_sort_entire", 
+    #     "chunked_bitonic_sort_chunked_tiled_merge",
+    #     "shared_chunked_bitonic_sort_chunked_tiled_merge",
+    #     "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
+    # ]
+    # modes = [
+    #     "shared_chunked_bitonic_sort_chunked_merge",
+    #     "chunked_bitonic_sort_flattened_chunked_tiled_merge",
+    # ]
 
     test_modes = []
     powers = []
     overall_times = []
     device_times = []
-    iters = 5
+    iters = 1
     verify_results = False
 
     timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
@@ -62,7 +67,7 @@ def main():
         print(f"\nTesting array of power {power}:")
 
         # Generate a random array of integers
-        random_array = np.random.randint(0, 1000, size=size).astype(np.int32)
+        random_array = np.random.randint(0, 1000000, size=size).astype(np.int32)
         #print(random_array)
 
         for mode in modes:
