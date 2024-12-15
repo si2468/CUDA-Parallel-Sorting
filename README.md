@@ -79,16 +79,16 @@ This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing 
 ### 1. Odd-Even Sort
 - **Description**: Alternates between comparing and swapping adjacent elements in odd and even phases until the array is sorted. Well-suited for parallelization due to independence of operations in each phase.
 - **Key Characteristics**:
-  - Sequential Time Complexity: \(O(n^2)\)
-  - Parallel Time Complexity: \(O(n)\)
+  - Sequential Time Complexity: $O(n^2)$
+  - Parallel Time Complexity: $O(n)$
 - **GPU Optimization**:
   - Each GPU thread independently compares and swaps elements.
 
 ### 2. Bitonic Sort
 - **Description**: Sorts an array by dividing it into smaller bitonic sequences (ascending and descending), then merging these sequences until the array is fully sorted.
 - **Key Characteristics**:
-  - Sequential Time Complexity: \(O(n \log^2 n)\)
-  - Parallel Time Complexity: \(O(\log^2 n)\)
+  - Sequential Time Complexity: $O(n \log n)$
+  - Parallel Time Complexity: $O(\log n)$
   - Regular data access patterns make it highly parallelizable.
 - **GPU Optimization**:
   - Divides data into bitonic sequences, processed by threads in parallel.
