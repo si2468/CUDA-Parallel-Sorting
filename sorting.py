@@ -1,3 +1,5 @@
+## Sorting.py defines the Sorter() object, containing various host functions that may interact with the GPU using the PyCUDA interface.
+
 import numpy as np
 from pycuda import driver, compiler, gpuarray, tools
 import pycuda.autoinit
@@ -29,25 +31,29 @@ class Sorter:
         except Exception as e:
             print(f"Error during CUDA reset: {e}")
 
+    # Helper function to load module containing merge kernels
     def load_merge(self):
         with open("merge.cu", "r") as f:
             kernel = f.read()
         return compiler.SourceModule(kernel)
 
+    # Helper function to load module containing odd-even sorting kernels
     def load_odd_even_sort(self):
         with open("odd_even_sort.cu", "r") as f:
             kernel = f.read()
         return compiler.SourceModule(kernel)
-        
+    
+    # Helper function to load module containing bitonic sorting kernels
     def load_bitonic_sort(self):
         with open("bitonic_sort.cu", "r") as f:
             kernel = f.read()
         return compiler.SourceModule(kernel)
 
+    # Host function to perform numpy mergesort on the CPU
     @timing.time_it
     def sequential_merge_sort(self, arr):
         """
-        Perform an iterative (bottom-up) merge sort on the input array 
+        Perform a sequential numpy merge sort on the input array 
     
         Args:
             arr (np.ndarray): The input array to be sorted. 
@@ -56,62 +62,13 @@ class Sorter:
             np.ndarray: The sorted array, returned in device memory format.
     
         """
+
+        # perform sequnetial numpy mergesort
         arr = np.sort(arr, kind="mergesort")
+
+        # no cuda stats to define, return -1 for that option
         return arr, -1
-        n = len(arr)
-        width = 1
-        temp = arr.copy()
-    
-        while width < n:
-            for i in range(0, n, 2 * width):
-                # Merge two consecutive subarrays [i:i+width] and [i+width:i+2*width]
-                left, right = i, min(i + width, n)
-                end = min(i + 2 * width, n)
-                self.merge(arr, temp, left, right, end)
-    
-            # Double the width for the next level
-            width *= 2
-    
-        return arr, -1
-    
-    
-    def merge(self, arr, temp, left, right, end):
-        """
-        Merge two sorted subarrays using a temporary array.
-        Args:
-            arr: Original array.
-            temp: Temporary array used for merging.
-            left: Starting index of the left subarray.
-            right: Starting index of the right subarray.
-            end: End index of the combined subarray.
-        """
-        i, j, k = left, right, left
-    
-        # Merge left and right subarrays
-        while i < right and j < end:
-            if arr[i] <= arr[j]:
-                temp[k] = arr[i]
-                i += 1
-            else:
-                temp[k] = arr[j]
-                j += 1
-            k += 1
-    
-        # Copy remaining elements from the left subarray
-        while i < right:
-            temp[k] = arr[i]
-            i += 1
-            k += 1
-    
-        # Copy remaining elements from the right subarray
-        while j < end:
-            temp[k] = arr[j]
-            j += 1
-            k += 1
-    
-        # Copy back the merged elements to the original array
-        for i in range(left, end):
-            arr[i] = temp[i]
+
 
     # Host function to run the bitonic sort on the entire array
     @timing.time_it
@@ -131,16 +88,23 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
 
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
         
         bitonic_sort_entire = self.mod_bitonic.get_function("bitonic_sort_entire")
 
+        # send array to GPU
+
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
-    
+
+        # bitonic sort algorithm in stages
         stage = 2
         while (stage <= n):
             stride = stage // 2
@@ -149,6 +113,8 @@ class Sorter:
                     bitonic_sort_entire(arr_d, np.int32(stage), np.int32(stride), block=bdim, grid=gdim)
                 stride = stride // 2
             stage *= 2
+
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     # Host function to run the bitonic sort on chunks of the array
@@ -177,8 +143,13 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -189,9 +160,9 @@ class Sorter:
         chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
         merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
 
-        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
+        # send array to GPU
 
-        #print(bdim, gdim)
+        arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         with timing.cuda_sync(stats):
             chunked_bitonic_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
@@ -201,12 +172,19 @@ class Sorter:
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
+        # naive parallel merging algorithm
+        # Merge pairs of chunks at each phase by kicking off kernels from the host sequentially
+        # Move onto the next phase once all merges are complete (enforced by a synchronization between CPU and GPU)
+        # stop when there are no more merges to complete
+
         while(num_merges > 0):            
             num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
         
             bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
             gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
             for i in range(0, num_merges):
+
+                # slice chunks of array and kick off merges sequentially
 
                 A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
                 B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
@@ -220,7 +198,8 @@ class Sorter:
             
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-    
+
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     # Host function to run the bitonic sort on chunks of the array, with a chunked merge
@@ -249,8 +228,13 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -261,6 +245,7 @@ class Sorter:
         chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
         chunked_merge_basic_kernel = self.mod_merge.get_function("chunked_merge_basic_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         with timing.cuda_sync(stats):
@@ -271,6 +256,11 @@ class Sorter:
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
+        # chunked parallel merging algorithm
+        # Merge pairs of chunks at each phase by kicking off one kernel to merge all pairs in a phase at once
+        # Move onto the next phase once all merges are complete (enforced by a synchronization between CPU and GPU)
+        # stop when there are no more merges to complete
+
         while(num_merges > 0):
                         
             num_threads_total = n // num_elements_per_thread
@@ -278,7 +268,6 @@ class Sorter:
             gdim = (ceil(num_threads_total / (bdim[0])), 1, 1)
 
             with timing.cuda_sync(stats):
-                #print(f"Launching kernel with bdim={bdim}, gdim={gdim}")
                 chunked_merge_basic_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(num_elements_per_thread), np.int32(n), block=bdim, grid=gdim)
                         
             driver.Context.synchronize()
@@ -287,7 +276,7 @@ class Sorter:
                 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-            
+        # receive array from GPU
         return arr_d.get(), stats["elapsed"]
 
     # Host function to run the bitonic sort on chunks of the array, with a chunked merge
@@ -316,8 +305,13 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -328,6 +322,7 @@ class Sorter:
         shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
         chunked_merge_basic_kernel = self.mod_merge.get_function("chunked_merge_basic_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
@@ -339,6 +334,11 @@ class Sorter:
         num_merges = num_chunks // 2
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
+
+        # chunked parallel merging algorithm
+        # Merge pairs of chunks at each phase by kicking off one kernel to merge all pairs in a phase at once
+        # Move onto the next phase once all merges are complete (enforced by a synchronization between CPU and GPU)
+        # stop when there are no more merges to complete
 
         while(num_merges > 0):
                         
@@ -355,7 +355,7 @@ class Sorter:
                 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-            
+        # receive array from GPU 
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -383,8 +383,13 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -395,6 +400,7 @@ class Sorter:
         chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
         tiled_merge_kernel = self.mod_merge.get_function("tiled_merge_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         with timing.cuda_sync(stats):
@@ -405,8 +411,10 @@ class Sorter:
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
+        # tiled algorithm with shared memory
         while(num_merges > 0):
             for arr_offset in range(0, n, 2 * cur_chunk_size):
+                # shared memory used for tiling
                 shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
                 tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
 
@@ -415,7 +423,6 @@ class Sorter:
                 gdim = (ceil(num_threads_total / (bdim[0])), 1, 1)
                 
                 with timing.cuda_sync(stats):
-                    # print(f"Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
                     tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), np.int32(arr_offset), block=bdim, grid=gdim, shared=shared_mem_size)
 
             driver.Context.synchronize()
@@ -424,7 +431,8 @@ class Sorter:
                 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-            
+        
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -455,10 +463,16 @@ class Sorter:
               not meet this requirement.
     
         """
+        # This function is not feasible at array sizes larger than 2 ** 26 due to shared memory issues. 
         if (len(arr) > 2**26):
             return DUMMY_VALUE
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -469,6 +483,7 @@ class Sorter:
         chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
         chunked_tiled_merge_kernel = self.mod_merge.get_function("chunked_tiled_merge_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         with timing.cuda_sync(stats):
@@ -479,7 +494,9 @@ class Sorter:
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
+        # tiled merge algorithm
         while(num_merges > 0):
+            # shared memory used for tiling
             shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
             tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
 
@@ -490,7 +507,6 @@ class Sorter:
             gdim = (ceil(pair_size / tile_size), num_merges, 1)
 
             with timing.cuda_sync(stats):
-                # print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
                 chunked_tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), block=bdim, grid=gdim, shared=shared_mem_size)
                 
             driver.Context.synchronize()
@@ -498,7 +514,7 @@ class Sorter:
 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-            
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -529,10 +545,16 @@ class Sorter:
               not meet this requirement.
     
         """
+        # This function is not feasible at array sizes larger than 2 ** 26 due to shared memory issues. 
         if (len(arr) > 2**26):
             return DUMMY_VALUE
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -543,6 +565,7 @@ class Sorter:
         shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
         chunked_tiled_merge_kernel = self.mod_merge.get_function("chunked_tiled_merge_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
@@ -555,7 +578,9 @@ class Sorter:
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
+        # Tiled merge algorithm
         while(num_merges > 0):
+            # shared memory used for tiling
             shared_mem_size = min(2 * cur_chunk_size * arr.dtype.itemsize, MAX_SHARED_MEMORY_PER_BLOCK)
             tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
 
@@ -566,7 +591,6 @@ class Sorter:
             gdim = (ceil(pair_size / tile_size), num_merges, 1)
 
             with timing.cuda_sync(stats):
-                # print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
                 chunked_tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), block=bdim, grid=gdim, shared=shared_mem_size)
                 
             driver.Context.synchronize()
@@ -574,7 +598,7 @@ class Sorter:
 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-            
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -603,8 +627,13 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -615,6 +644,7 @@ class Sorter:
         chunked_bitonic_sort = self.mod_bitonic.get_function("chunked_bitonic_sort")
         flattened_chunked_tiled_merge_kernel = self.mod_merge.get_function("flattened_chunked_tiled_merge_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         with timing.cuda_sync(stats):
@@ -641,7 +671,6 @@ class Sorter:
             gdim = (total_blocks, 1, 1)
 
             with timing.cuda_sync(stats):
-                # print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
                 flattened_chunked_tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), np.int32(blocks_per_pair), block=bdim, grid=gdim, shared=shared_mem_size)
                 
             driver.Context.synchronize()
@@ -649,7 +678,7 @@ class Sorter:
 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -678,7 +707,12 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
@@ -690,6 +724,7 @@ class Sorter:
         shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
         flattened_chunked_tiled_merge_kernel = self.mod_merge.get_function("flattened_chunked_tiled_merge_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
@@ -703,6 +738,7 @@ class Sorter:
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
         shared_mem_size = tile_size * 2 * arr.dtype.itemsize
 
+        # flattened tiled algorithm
         while(num_merges > 0):
             # ensure there are enough blocks per pair to cover chunk size
             blocks_per_pair = ceil(2 * cur_chunk_size / tile_size)
@@ -715,7 +751,6 @@ class Sorter:
             gdim = (total_blocks, 1, 1)
 
             with timing.cuda_sync(stats):
-                # print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
                 flattened_chunked_tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), np.int32(blocks_per_pair), block=bdim, grid=gdim, shared=shared_mem_size)
                 
             driver.Context.synchronize()
@@ -723,7 +758,7 @@ class Sorter:
 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -752,8 +787,13 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -764,6 +804,7 @@ class Sorter:
         shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
         flattened_chunked_tiled_merge_kernel = self.mod_merge.get_function("flattened_chunked_tiled_merge_kernel")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
@@ -779,6 +820,7 @@ class Sorter:
         shared_mem_size = MAX_SHARED_MEMORY_PER_BLOCK
         tile_size = shared_mem_size // (2 * arr.dtype.itemsize)
 
+        # flattened tiled algorithm
         while(num_merges > 0):
             # ensure there are enough blocks per pair to cover chunk size
             blocks_per_pair = ceil(2 * cur_chunk_size / tile_size)
@@ -791,7 +833,6 @@ class Sorter:
             gdim = (total_blocks, 1, 1)
 
             with timing.cuda_sync(stats):
-                # print(f"cur_chunk_size={cur_chunk_size}, Launching kernel with bdim={bdim}, gdim={gdim}, shared memory size={shared_mem_size}, tile size={tile_size}")
                 flattened_chunked_tiled_merge_kernel(arr_d, new_arr, np.int32(cur_chunk_size), np.int32(tile_size), np.int32(blocks_per_pair), block=bdim, grid=gdim, shared=shared_mem_size)
                 
             driver.Context.synchronize()
@@ -799,7 +840,7 @@ class Sorter:
 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -827,8 +868,13 @@ class Sorter:
               not meet this requirement.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         chunk_size = MAX_THREAD_PER_BLOCK
         num_chunks = n // chunk_size
         if chunk_size > n:
@@ -839,8 +885,7 @@ class Sorter:
         shared_chunked_bitonic_sort = self.mod_bitonic.get_function("shared_chunked_bitonic_sort")
         merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
 
-        # transfer to the GPU
-
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         # shared memory required per thread block is just <size of elements in the array> bytes times elements in the chunk
@@ -853,16 +898,21 @@ class Sorter:
 
         new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
 
+        # naive parallel merging algorithm
+        # Merge pairs of chunks at each phase by kicking off kernels from the host sequentially
+        # Move onto the next phase once all merges are complete (enforced by a synchronization between CPU and GPU)
+        # stop when there are no more merges to complete
         while(num_merges > 0):            
             num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
         
             bdim = (min(num_threads_total, MAX_THREAD_PER_BLOCK), 1, 1)
             gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
             for i in range(0, num_merges):
+                
+                # slice chunks of array and kick off merges sequentially
 
                 A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
                 B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
-
                 C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
                 
                 with timing.cuda_sync(stats):
@@ -874,16 +924,21 @@ class Sorter:
                 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-            
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
     def shared_bitonic_sort_chunked_parallel_merge(self, arr):
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
         chunk_size = MAX_THREAD_PER_BLOCK
         if chunk_size > n:
             chunk_size = n
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         bdim = (chunk_size, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
     
@@ -891,6 +946,7 @@ class Sorter:
         merge_parallel_shared_kernel = self.mod_merge.get_function("merge_parallel_kernel_shared")
         merge_parallel_global_kernel = self.mod_merge.get_function("merge_parallel_kernel_global")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
         # shared memory required per thread block is just 4 bytes per element in the chunk
@@ -909,18 +965,16 @@ class Sorter:
 
             if shared_mem_size > MAX_SHARED_MEMORY_PER_BLOCK:
                 # Use global memory kernel
-                #print(f"Launching global memory kernel with bdim={bdim}, gdim={gdim}")
                 with timing.cuda_sync(stats):
                     merge_parallel_global_kernel(arr_d, new_arr, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim)
             else:
                 # Use shared memory kernel
-                #print(f"Launching shared memory kernel with bdim={bdim}, gdim={gdim}, shared_mem_size={shared_mem_size}")
                 with timing.cuda_sync(stats):
                     merge_parallel_shared_kernel(arr_d, np.int32(n), np.int32(cur_chunk_size), block=bdim, grid=gdim, shared=shared_mem_size)
 
             driver.Context.synchronize()
             cur_chunk_size *= 2
-
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     @timing.time_it
@@ -943,14 +997,20 @@ class Sorter:
             np.ndarray: The sorted array, returned in device memory format.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
 
         merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
         shared_chunked_odd_even_sort = self.mod_odd_even.get_function("shared_chunked_odd_even_sort")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
         shared_memory_size = bdim[0] * arr.dtype.itemsize
         with timing.cuda_sync(stats):
@@ -961,8 +1021,12 @@ class Sorter:
         cur_chunk_size = chunk_size
         num_merges = num_chunks // 2
 
+        # naive parallel merging algorithm
+        # Merge pairs of chunks at each phase by kicking off kernels from the host sequentially
+        # Move onto the next phase once all merges are complete (enforced by a synchronization between CPU and GPU)
+        # stop when there are no more merges to complete
+
         while(num_merges > 0):
-            #print(num_merges)
             new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
             
             num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
@@ -971,9 +1035,10 @@ class Sorter:
             gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
             for i in range(0, num_merges):
 
+                # slice chunks of array and kick off merges sequentially
+
                 A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
                 B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
-
                 C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
                 
                 with timing.cuda_sync(stats):
@@ -984,7 +1049,7 @@ class Sorter:
                 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
 
     def are_chunks_sorted(self, arr, chunk_size=1024):
@@ -1001,11 +1066,7 @@ class Sorter:
             for i in range(start + 1, start + chunk_size):
                 if arr[i] < arr[i - 1]:
                     check = False
-                    #print(start)
-                    #print(chunk, i, i - start)
-                    #print(list(arr)[start: start + chunk_size])
             if not check:
-                print("chunk", chunk, " had some issues")
                 return False
         return True
 
@@ -1040,14 +1101,19 @@ class Sorter:
             np.ndarray: The sorted array, returned in device memory format.
     
         """
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
 
         merge_basic_kernel = self.mod_merge.get_function("merge_basic_kernel")
         chunked_odd_even_sort = self.mod_odd_even.get_function("chunked_odd_even_sort")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
         with timing.cuda_sync(stats):
             chunked_odd_even_sort(arr_d, np.int32(n), block=bdim, grid=gdim)
@@ -1059,8 +1125,12 @@ class Sorter:
 
         num_elements_per_thread = 1
 
+        # naive parallel merging algorithm
+        # Merge pairs of chunks at each phase by kicking off kernels from the host sequentially
+        # Move onto the next phase once all merges are complete (enforced by a synchronization between CPU and GPU)
+        # stop when there are no more merges to complete
+
         while(num_merges > 0):
-            #print(num_merges)
             new_arr = gpuarray.empty(shape=(n), dtype=np.int32)
             
             num_threads_total = cur_chunk_size * 2 // num_elements_per_thread
@@ -1069,9 +1139,10 @@ class Sorter:
             gdim = (ceil(cur_chunk_size * 2/bdim[0]), 1, 1)
             for i in range(0, num_merges):
 
+                # slice chunks of array and kick off merges sequentially
+
                 A_chunk = arr_d[i * (2 * cur_chunk_size) : i * (2 * cur_chunk_size) + chunk_size]
                 B_chunk = arr_d[i * (2 * cur_chunk_size) + cur_chunk_size : i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
-
                 C_chunk = new_arr[i * (2 * cur_chunk_size): i * (2 * cur_chunk_size) + cur_chunk_size + cur_chunk_size]
                 
                 with timing.cuda_sync(stats):
@@ -1082,7 +1153,7 @@ class Sorter:
                 
             cur_chunk_size *= 2
             num_merges = num_merges // 2
-
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
     
     @timing.time_it
@@ -1098,22 +1169,32 @@ class Sorter:
             np.ndarray: The sorted array, returned in device memory format.
     
         """
+
+        #  Design decision to not return values for this function for array sizes larger than 2 ** 20 due to large waiting times. 
+        # This condition can be turned off, but for large array sizes, this function is not time-efficient. 
         if (len(arr) > 2**20):
             return DUMMY_VALUE
+        # stats to get the CUDA timings
         stats = {'elapsed':0}
         n = len(arr)
+
+        # set the number of threads = to the number of elements in the input array
+        # set number of threadblocks correspondingly given the limitations on threads per threadblock
+
         bdim = (MAX_THREAD_PER_BLOCK, 1, 1)
         gdim = (ceil(n/bdim[0]), 1, 1)
 
         odd_even_sort = self.mod_odd_even.get_function("odd_even_sort_entire")
 
+        # send array to GPU
         arr_d = gpuarray.to_gpu(arr.astype(np.int32))
 
+        # odd even sorting algorithm
         for i in range(n):
             with timing.cuda_sync(stats):
                 odd_even_sort(arr_d, np.int32(n), np.int32(i % 2), block=bdim, grid=gdim)
 
-
+        # receive array from GPU
         return arr_d.get(), stats['elapsed']
     
     def sort(self, arr, mode="sequential"):
