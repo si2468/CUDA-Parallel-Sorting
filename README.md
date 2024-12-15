@@ -55,7 +55,7 @@ python plot.py
 # Analysis of Parallel Sorting Algorithms in PyCUDA
 
 ## Abstract
-This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **9.87x** was achieved compared to a sequential CPU mergesort for a vector size of \(2^{28}\).
+This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **9.87x** was achieved compared to a sequential CPU mergesort for a vector size of $2^{28}$.
 
 ---
 
@@ -67,10 +67,10 @@ This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing 
 
 | Array Size | Sequential (s) | Bitonic Sort Entire (s) | Fully Optimized Merge (s) | Speedup |
 |------------|----------------|-------------------------|---------------------------|---------|
-| \(2^{10}\) | 8.8e-5         | 2.4e-3                 | 6.9e-4                   | 12.7x   |
-| \(2^{16}\) | 4.3e-3         | 5.0e-3                 | 1.2e-3                   | 3.6x    |
-| \(2^{22}\) | 3.1e-1         | 2.5e-2                 | 2.2e-2                   | 14.1x   |
-| \(2^{28}\) | 22.7           | 3.5                    | 2.3                      | 9.87x   |
+| $2^{10}$ | 8.8e-5         | 2.4e-3                 | 6.9e-4                   | 12.7x   |
+| $2^{16}$ | 4.3e-3         | 5.0e-3                 | 1.2e-3                   | 3.6x    |
+| $2^{22}$ | 3.1e-1         | 2.5e-2                 | 2.2e-2                   | 14.1x   |
+| $2^{28}$ | 22.7           | 3.5                    | 2.3                      | 9.87x   |
 
 ---
 
