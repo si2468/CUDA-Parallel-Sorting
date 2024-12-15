@@ -2,7 +2,7 @@
 
 ## Abstract
 
-This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **9.87x** was achieved compared to a sequential CPU mergesort for a vector size of \(2^{28}\).
+This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **9.87x** was achieved compared to a sequential CPU mergesort for a vector size of $2^{28}$.
 
 Key Highlights:
 
@@ -12,7 +12,7 @@ Key Highlights:
   * Implemented Odd-Even Sort and Bitonic Sort.
   * Optimized with tiling, shared memory usage, and parallel merging techniques.
   * Reduced synchronization and memory access overhead.
-* Results: Achieved a **9.87x** speedup over the sequential mergesort for datasets of size 2^28.
+* Results: Achieved a **9.87x** speedup over the sequential mergesort for datasets of size $2^{28}$.
 
 This project demonstrates the scalability and efficiency of GPU-accelerated sorting algorithms for handling large-scale datasets.
 
@@ -27,10 +27,10 @@ This project demonstrates the scalability and efficiency of GPU-accelerated sort
 
 | Array Size | Sequential (s) | Bitonic Sort Entire (s) | Fully Optimized Merge (s) | Speedup |
 | ------------ | ---------------- | ------------------------- | --------------------------- | --------- |
-| \(2^{10}\) | 8.8e-5         | 2.4e-3                  | 6.9e-4                    | 12.7x   |
-| \(2^{16}\) | 4.3e-3         | 5.0e-3                  | 1.2e-3                    | 3.6x    |
-| \(2^{22}\) | 3.1e-1         | 2.5e-2                  | 2.2e-2                    | 14.1x   |
-| \(2^{28}\) | 22.7           | 3.5                     | 2.3                       | 9.87x   |
+| $2^{10}$ | 8.8e-5         | 2.4e-3                  | 6.9e-4                    | 12.7x   |
+| $2^{16}$ | 4.3e-3         | 5.0e-3                  | 1.2e-3                    | 3.6x    |
+| $2^{22}$ | 3.1e-1         | 2.5e-2                  | 2.2e-2                    | 14.1x   |
+| $2^{28}$ | 22.7           | 3.5                     | 2.3                       | 9.87x   |
 
 ---
 
@@ -40,8 +40,8 @@ This project demonstrates the scalability and efficiency of GPU-accelerated sort
 
 - **Description**: Alternates between comparing and swapping adjacent elements in odd and even phases until the array is sorted. Well-suited for parallelization due to independence of operations in each phase.
 - **Key Characteristics**:
-  - Sequential Time Complexity: \(O(n^2)\)
-  - Parallel Time Complexity: \(O(n)\)
+  - Sequential Time Complexity: $O(n^2)$
+  - Parallel Time Complexity: $O(n)$
 - **GPU Optimization**:
   - Each GPU thread independently compares and swaps elements.
 
@@ -49,8 +49,8 @@ This project demonstrates the scalability and efficiency of GPU-accelerated sort
 
 - **Description**: Sorts an array by dividing it into smaller bitonic sequences (ascending and descending), then merging these sequences until the array is fully sorted.
 - **Key Characteristics**:
-  - Sequential Time Complexity: \(O(n \log^2 n)\)
-  - Parallel Time Complexity: \(O(\log^2 n)\)
+  - Sequential Time Complexity: $O(n \log n)$
+  - Parallel Time Complexity: $O(\log n)$
   - Regular data access patterns make it highly parallelizable.
 - **GPU Optimization**:
   - Divides data into bitonic sequences, processed by threads in parallel.
