@@ -1,4 +1,5 @@
 // function to get the input range that each thread needs to look at
+// This function is taken from the textbook: Programming Massively Parallel Processors
 __device__ int co_rank(int k, int* A, int m, int* B, int n){
     int i = k < m ? k : m; // i = min(k, m)
     int j = k - i;
@@ -26,6 +27,8 @@ __device__ int co_rank(int k, int* A, int m, int* B, int n){
     return i;
 }
 
+// This function is taken from the textbook: Programming Massively Parallel Processors
+// function to merge m elements from sorted array A with n elements from sorted array B into array C
 __device__ void merge_sequential(int* A, int m, int* B, int n, int* C) {
     int i = 0; // A index
     int j = 0; // B Index
@@ -58,6 +61,9 @@ __device__ void merge_sequential(int* A, int m, int* B, int n, int* C) {
     }
     
 }
+
+// This function is taken from the textbook: Programming Massively Parallel Processors
+// function to handle merging of two sorted arrays A and B with sizes m and n respectively into C (all in global memory)
 __global__ void merge_basic_kernel(int* A, int m, int* B, int n, int* C) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
     int elementsPerThread = (m + n) / (blockDim.x * gridDim.x); // number of input elements divided by number of threads
@@ -85,7 +91,9 @@ __global__ void merge_basic_kernel(int* A, int m, int* B, int n, int* C) {
 }
 
 
-// smallest chunk_size will be 1024
+// This function builds off of the previous function by performing the merge in chunks
+// The purpose of this kernel is to merge pairs of sorted chunks of the input array 'arr' into 'C' in global memory
+// The merging is done in parallel using multiple threads, with each thread handling a portion of the arrays
 __global__ void chunked_merge_basic_kernel(int* arr, int* C, int chunk_size, int elementsPerThread, int length) {
 
     int elements_per_threadblock = elementsPerThread * blockDim.x;
@@ -125,14 +133,6 @@ __global__ void chunked_merge_basic_kernel(int* arr, int* C, int chunk_size, int
     // the range of values in B array do not need to be hard searched for if we have the range in A, since i + j = k
     int blocked_j_curr = blocked_k_curr - blocked_i_curr;
     int blocked_j_next = blocked_k_next - blocked_i_next;
-
-    // These are the indices in the global arrays, not the subarrays
-    // int i_curr = A_chunk_start_index + blocked_i_curr;
-    // int i_next = A_chunk_start_index + blocked_i_next;
-    // int j_curr = B_chunk_start_index + blocked_j_curr;
-    // int j_next = B_chunk_start_index + blocked_j_next;
-    // int k_curr = A_chunk_start_index + blocked_k_curr;
-
 
     // these are the relavant pointers - ranges in the blocked A subarray, ranges in the blocked B subarray, and the rank in the global C array
     int i_curr = blocked_i_curr;
