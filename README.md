@@ -2,7 +2,7 @@
 
 ## Abstract
 
-This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **9.87x** was achieved compared to a sequential CPU mergesort for a vector size of $2^{28}$.
+This project explores GPU-accelerated sorting algorithms using PyCUDA, focusing on Odd-Even Sort, Bitonic Sort, and advanced hybrid parallel merge techniques. By optimizing synchronization, memory access, and load balancing, a speedup of **22.22x** was achieved compared to a sequential CPU mergesort for a vector size of $2^{28}$.
 
 Key Highlights:
 
@@ -12,7 +12,7 @@ Key Highlights:
   * Implemented Odd-Even Sort and Bitonic Sort.
   * Optimized with tiling, shared memory usage, and parallel merging techniques.
   * Reduced synchronization and memory access overhead.
-* Results: Achieved a **9.87x** speedup over the sequential mergesort for datasets of size $2^{28}$.
+* Results: Achieved a **22.22x** speedup over the sequential mergesort for datasets of size $2^{28}$.
 
 This project demonstrates the scalability and efficiency of GPU-accelerated sorting algorithms for handling large-scale datasets.
 
@@ -22,15 +22,16 @@ This project demonstrates the scalability and efficiency of GPU-accelerated sort
 
 - **Platform**: NVIDIA L4 GPU, Intel Cascade Lake CPU, Google Cloud Platform.
 - **Baseline Sequential Sort**: Python's `numpy` mergesort.
-- **Best Speedup**: 9.87x using a fully optimized **Flattened Tiled Parallel Merge**.
+- **Best Speedup**: 22.22x using a fully optimized **Flattened Tiled Parallel Merge**.
 
 
-| Array Size | Sequential (s) | Bitonic Sort Entire (s) | Fully Optimized Merge (s) | Speedup |
-| ------------ | ---------------- | ------------------------- | --------------------------- | --------- |
-| $2^{10}$ | 8.8e-5         | 2.4e-3                  | 6.9e-4                    | 12.7x   |
-| $2^{16}$ | 4.3e-3         | 5.0e-3                  | 1.2e-3                    | 3.6x    |
-| $2^{22}$ | 3.1e-1         | 2.5e-2                  | 2.2e-2                    | 14.1x   |
-| $2^{28}$ | 22.7           | 3.5                     | 2.3                       | 9.87x   |
+| Array Size | Sequential (s) | Odd-Even Naive Merge (s) | Bitonic Sort Entire (s) | Chunked Bitonic Chunked Merge (s) | Fully Optimized Merge (s) |
+|------------|----------------|--------------------------|--------------------------|-----------------------------------|---------------------------|
+| $2^{10}$   | 8.40e-5        | 8.87e-4                 | 2.45e-3                 | 6.73e-4                          | 6.83e-4                  |
+| $2^{16}$   | 5.13e-3        | 5.86e-3                 | 5.21e-3                 | 1.21e-3                          | 1.22e-3                  |
+| $2^{22}$   | 4.71e-1        | 3.05e-1                 | 2.58e-2                 | 1.92e-2                          | 1.56e-2                  |
+| $2^{28}$   | 3.40e+1        | 2.01e+1                 | 3.90e+0                 | 2.18e+0                          | 1.53e+0                  |
+
 
 ---
 
@@ -75,7 +76,7 @@ This project demonstrates the scalability and efficiency of GPU-accelerated sort
 - **GPU Optimization**:
   - Utilizes maximum available shared memory for larger tile sizes, up to 6144 integers (device limit).
   - Flattened grid indexing removes the constraints of CUDA's grid.y limit, enabling scalability to larger datasets.
-  - Results in a ~9.87x speedup over the sequential baseline for large vector sizes.
+  - Results in a ~22.22x speedup over the sequential baseline for large vector sizes.
 
 ---
 
@@ -179,4 +180,3 @@ This is a cuda file that defines the kernels for odd-even sorting. Documentation
 ### merge.cu
 
 This is a cuda file that defines the kernels for parallel merges. Documentation for the kernels themselves can be found within the file.
-
