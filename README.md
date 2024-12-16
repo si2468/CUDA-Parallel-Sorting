@@ -159,6 +159,17 @@ Reads results from json file in stats directory and plots overall and device
 times, saved in the plots directory. Data cleaning parameters can be editied
 within read_stats function.
 
+Can change the name of the file in the line:
+
+```
+df = read_stats("all_stats.json", include_modes=modes)
+```
+to reflect whichever stats file you would like. Do not pass the complete path, but rather just the name of the file within the /stats folder. Running the driver will produce a stats file, so a complete flow could look like:
+
+1. Run the driver
+2. Change the stats file to whatever file the driver outputted
+3. Run the plotting file with the below command
+
 ```bash
 python plot.py
 ```
@@ -180,3 +191,11 @@ This is a cuda file that defines the kernels for odd-even sorting. Documentation
 ### merge.cu
 
 This is a cuda file that defines the kernels for parallel merges. Documentation for the kernels themselves can be found within the file.
+
+### /stats
+
+A folder that contains stats from runs of driver.py. By deefault, it will contain thw two runs that we used for our graphs, and to make the plots that are provided by default in the /plots folder
+
+### /plots
+
+A folder that contains plots from our runs. Some of these are included in the report, and some are for extra information. 
