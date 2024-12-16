@@ -11,15 +11,11 @@ def main():
     # Initialize the Sorter object
 
     # Generate random arrays of various sizes
-    array_powers = [4, 6, 8, 10, 12, 14, 16, 18, 20]
-    array_powers = [4, 10, 12, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24]
-    array_powers = [11, 21, 20, 22, 24]
-    array_powers = [19, 20]
-    array_powers = [14]
-    array_powers = [20]
-    array_powers = [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28]
-    array_powers = [10,11,12]
-    array_powers = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
+    # we recommend starting with smaller array sizes to not take too long on some iniffcient implementations
+
+    # array_powers = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]
+    array_powers = [10, 12, 14, 16, 18, 20]
+
     all_modes = [
         "sequential", 
         "odd_even_sort_entire", 
@@ -40,24 +36,18 @@ def main():
         "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_4096_tile_size",
         "shared_chunked_bitonic_sort_flattened_chunked_static_tiled_merge_6144_tile_size",
     ]
+    # choose the modes that you would like to implement
+    # we recommend the first 14 as the last 4 are just extra implementations to show tiling effects
     modes = all_modes[0:14]
-    # modes = all_modes[0:1] + all_modes[14:]
-    # modes = [
-    #     "odd_even_sort_entire", 
-    #     "chunked_bitonic_sort_chunked_tiled_merge",
-    #     "shared_chunked_bitonic_sort_chunked_tiled_merge",
-    #     "shared_chunked_bitonic_sort_flattened_chunked_tiled_merge",
-    # ]
-    # modes = [
-    #     "shared_chunked_bitonic_sort_chunked_merge",
-    #     "chunked_bitonic_sort_flattened_chunked_tiled_merge",
-    # ]
+
 
     test_modes = []
     powers = []
     overall_times = []
     device_times = []
-    iters = 1
+
+    # how many iterations per implementation? Do we want to verify our output array is sorted?
+    iters = 5
     verify_results = False
 
     timestr = time.strftime("%Y-%m-%d_%H-%M-%S")
@@ -100,9 +90,6 @@ def main():
 
             avg_overall_time = np.mean(overall_iter_runtimes)
             avg_device_time = np.mean(device_iter_runtimes)
-
-            #print(f"Average overall runtime: {avg_overall_time}")
-            #print(f"Average device runtime: {avg_device_time}")
 
             test_modes.append(mode)
             powers.append(power)
