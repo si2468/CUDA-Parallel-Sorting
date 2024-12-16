@@ -109,21 +109,9 @@ if __name__ == "__main__":
         "shared_chunked_bitonic_sort_flattened_chunked_sattic_tiled_merge_6144_tile_size",
     ]
 
-    df = read_stats("all_stats_2.json", include_modes=combined)
+    df = read_stats("all_stats.json", include_modes=modes)
     save_plot(
         df=df,
-        title=': Fastest Odd-Even vs. Select Bitonic Sorts',
+        title=': All runs',
         file_name='combined'
-    )
-    df = read_stats("2024-12-12_12-53-11_timestamp.json", include_modes=bitonic_global_modes)
-    save_plot(
-        df=df,
-        title='Bitonic Global Sort',
-        file_name='pow10-15_bitonic_global'
-    )
-    df = read_stats("2024-12-12_12-53-11_timestamp.json", include_modes=bitonic_shared_modes)
-    save_plot(
-        df=df,
-        title='Bitonic Shared Sort',
-        file_name='pow10-15_bitonic_shared'
     )
