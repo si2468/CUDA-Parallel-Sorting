@@ -109,6 +109,8 @@ if __name__ == "__main__":
         "shared_chunked_bitonic_sort_flattened_chunked_sattic_tiled_merge_6144_tile_size",
     ]
 
+    # pick the modes you would like to include based on the above lists, or make your own list
+    # pick the stats file from which you would like to read data from, should be stored in the /stats folder
     df = read_stats("all_stats.json", include_modes=modes)
     save_plot(
         df=df,
