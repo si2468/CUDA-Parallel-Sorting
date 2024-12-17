@@ -50,8 +50,8 @@ This project demonstrates the scalability and efficiency of GPU-accelerated sort
 
 - **Description**: Sorts an array by dividing it into smaller bitonic sequences (ascending and descending), then merging these sequences until the array is fully sorted.
 - **Key Characteristics**:
-  - Sequential Time Complexity: $O(n \log n)$
-  - Parallel Time Complexity: $O(\log n)$
+  - Sequential Time Complexity: $O(n \log (n)^2)$
+  - Parallel Time Complexity: $O(\log (n)^2)$
   - Regular data access patterns make it highly parallelizable.
 - **GPU Optimization**:
   - Divides data into bitonic sequences, processed by threads in parallel.
@@ -108,7 +108,13 @@ Create python virtual environment.
 python -m venv {venv_dir}
 ```
 
-Install required packages.
+Activate new virtual environment.
+
+```bash
+source {venv_dir}/bin/activate
+```
+
+Install required packages within venv.
 
 ```
 pip install -r requirements.txt
@@ -122,6 +128,19 @@ Activate and run within venv.
 source {venv_dir}/bin/activate
 ```
 
+### Complete Flow
+
+1. Run the driver
+2. Correctly reference generated file in read_stats() in plot.py
+3. Run the plotting file with the below command
+
+```bash
+python driver.py
+# rename stats file (optional)
+# edit file_name in read_stats() to reference generated stats file
+python plot.py
+```
+
 ### driver.py
 
 Runs suite of tests from mergesort.py.
@@ -131,7 +150,7 @@ python driver.py
 ```
 
 Returns overall and device runtimes outputed to stdout per implementation, averaged over a defined number of iterations.
-Outputs the results to a stats file in the /stats folder, named by time.
+Outputs the results to a stats file in the /stats folder, named with timestamp.
 
 Specific test parameters can be editied within driver.py
 
@@ -159,20 +178,19 @@ Reads results from json file in stats directory and plots overall and device
 times, saved in the plots directory. Data cleaning parameters can be editied
 within read_stats function.
 
-Can change the name of the file in the line:
+Use read_stats to read specified json file from the stats directory.
 
-```
+```python
 df = read_stats("all_stats.json", include_modes=modes)
 ```
-to reflect whichever stats file you would like. Do not pass the complete path, but rather just the name of the file within the /stats folder. Running the driver will produce a stats file, so a complete flow could look like:
 
-1. Run the driver
-2. Change the stats file to whatever file the driver outputted
-3. Run the plotting file with the below command
+Run plotting functions on stats file.
 
 ```bash
 python plot.py
 ```
+
+## Miscellaneous
 
 ### timing.py
 
@@ -194,8 +212,8 @@ This is a cuda file that defines the kernels for parallel merges. Documentation 
 
 ### /stats
 
-A folder that contains stats from runs of driver.py. By deefault, it will contain thw two runs that we used for our graphs, and to make the plots that are provided by default in the /plots folder
+A folder that contains stats from runs of driver.py. By default, it will contain the two runs that we used for our graphs, and to make the plots that are provided by default in the /plots folder
 
 ### /plots
 
-A folder that contains plots from our runs. Some of these are included in the report, and some are for extra information. 
+A folder that contains plots from our runs. Some of these are included in the report, and some are for reference. 
