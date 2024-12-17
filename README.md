@@ -194,7 +194,7 @@ python plot.py
 
 ### timing.py
 
-Provides a wrapper that allows easy timing via Python's built in time library. Additional cuda timings must be inserted within host functions in sorting.py to ensure GPU timings can be properly measured.
+Provides a wrapper that allows easy timing via Python's built in time library. Additional cuda timings must be inserted within host functions in sorting.py to ensure device timings can be properly measured.
 
 This file is taken entirely from the Heterogeneous Computing assignments from the class.
 
@@ -212,7 +212,7 @@ This is a cuda file that defines the kernels for parallel merges. Documentation 
 
 ### /stats
 
-A folder that contains stats from runs of driver.py. By default, it will contain the two runs that we used for our graphs, and to make the plots that are provided by default in the /plots folder
+A folder that contains stats from runs of driver.py. By default, it will contain the two runs that we used for our graphs, and generate the plots that are provided by default in the /plots folder.
 
 ### /plots
 
